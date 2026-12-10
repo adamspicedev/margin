@@ -30,10 +30,10 @@ pnpm install
 gh auth login     # if you are not already signed in
 pnpm electron:dev    # desktop app with live reload
 pnpm electron:start  # builds and opens the Electron desktop app
-pnpm package         # builds a Developer ID-signed .app in release/mac-arm64/
+pnpm package         # builds a signed Apple Silicon DMG and .app under release/
 ```
 
-Packaging requires a Developer ID Application certificate and its private key. See [signing and release setup](CONTRIBUTING.md#signing-credentials) for local notarisation and GitHub Actions secrets.
+Packaging requires a Developer ID Application certificate and its private key. The branded DMG installs Margin by dragging it into Applications. Releases include `Margin-<version>-mac-arm64.dmg`, an app ZIP and SHA-256 checksums. See [signing and release setup](CONTRIBUTING.md#signing-credentials) for local notarisation and GitHub Actions secrets.
 
 Web mode is still available too:
 

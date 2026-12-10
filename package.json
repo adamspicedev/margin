@@ -11,7 +11,10 @@
     "start": "vite build && NODE_ENV=production tsx server/index.ts",
     "electron:dev": "tsx scripts/build-electron.ts && concurrently -k -n web,electron -c magenta,cyan \"vite\" \"tsx scripts/launch-electron-dev.ts\"",
     "electron:start": "pnpm build && electron .",
-    "package": "pnpm build && electron-builder --mac --arm64 --dir --publish never",
+    "package": "pnpm build && pnpm package:assets && electron-builder --mac --arm64 --publish never",
+    "package:assets": "swift scripts/create-dmg-background.swift",
+    "verify:dmg": "bash scripts/verify-dmg.sh",
+    "setup:notarization": "python3 scripts/setup-notarization.py",
     "lint": "oxlint --deny-warnings .",
     "lint:fix": "oxlint --fix --deny-warnings .",
     "format": "oxfmt --write .",
@@ -39,8 +42,32 @@
       "hardenedRuntime": true,
       "notarize": true,
       "target": [
-        "dir"
+        "dmg"
       ]
+    },
+    "dmg": {
+      "artifactName": "${productName}-${version}-mac-${arch}.${ext}",
+      "title": "${productName} ${version}",
+      "icon": "build/icon.icns",
+      "background": "build/dmg-background.png",
+      "iconSize": 96,
+      "iconTextSize": 13,
+      "contents": [
+        {
+          "x": 180,
+          "y": 236,
+          "type": "file"
+        },
+        {
+          "x": 480,
+          "y": 236,
+          "type": "link",
+          "path": "/Applications"
+        }
+      ],
+      "format": "UDZO",
+      "sign": true,
+      "writeUpdateInfo": false
     }
   },
   "dependencies": {
