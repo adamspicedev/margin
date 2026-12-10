@@ -116,9 +116,7 @@ export type AuthStatus =
 
 export type AiProvider = "claude" | "codex";
 
-export type SkillChoice =
-  | { kind: "builtin" }
-  | { kind: "file"; path: string; name: string };
+export type SkillChoice = { kind: "builtin" } | { kind: "file"; path: string; name: string };
 
 export type SkillSource = "agents" | "claude" | "codex" | "codex-plugin" | "claude-plugin";
 
@@ -187,9 +185,7 @@ export interface AiReviewOutput {
   durationMs: number;
 }
 
-export type AiReviewResult =
-  | { ok: true; review: AiReviewOutput }
-  | { ok: false; error: string };
+export type AiReviewResult = { ok: true; review: AiReviewOutput } | { ok: false; error: string };
 
 export interface SubmitReviewComment {
   path: string;
@@ -209,6 +205,4 @@ export interface SubmitReviewRequest {
   comments: SubmitReviewComment[];
 }
 
-export type SubmitReviewResult =
-  | { ok: true; reviewUrl: string }
-  | { ok: false; error: string };
+export type SubmitReviewResult = { ok: true; reviewUrl: string } | { ok: false; error: string };

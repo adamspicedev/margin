@@ -1,12 +1,17 @@
 import { z } from "zod";
-import type { SubmitReviewComment, SubmitReviewRequest, SubmitReviewResult } from "../shared/types.ts";
+import type {
+  SubmitReviewComment,
+  SubmitReviewRequest,
+  SubmitReviewResult,
+} from "../shared/types.ts";
 import { clearDashboardCache } from "./dashboard.ts";
 import { parseUnifiedPatch, type ParsedPatch } from "./diff.ts";
 import { clearAuthCache, getToken } from "./github.ts";
 
 const maxDiffChars = 120_000;
 
-const lockfilePattern = /(^|\/)(package-lock\.json|pnpm-lock\.yaml|yarn\.lock|Cargo\.lock|Gemfile\.lock|poetry\.lock|composer\.lock)$/;
+const lockfilePattern =
+  /(^|\/)(package-lock\.json|pnpm-lock\.yaml|yarn\.lock|Cargo\.lock|Gemfile\.lock|poetry\.lock|composer\.lock)$/;
 
 const prDetailSchema = z.object({
   title: z.string(),
@@ -45,7 +50,12 @@ export interface FetchedPrForReview {
   annotatedDiff: string;
 }
 
-const githubRest = async (args: { path: string; method?: "GET" | "POST"; body?: unknown; retried?: boolean }) => {
+const githubRest = async (args: {
+  path: string;
+  method?: "GET" | "POST";
+  body?: unknown;
+  retried?: boolean;
+}) => {
   const token = await getToken();
   const res = await fetch(`https://api.github.com${args.path}`, {
     method: args.method ?? "GET",
@@ -75,7 +85,16 @@ const readErrorText = async (res: Response) => {
       const errs =
         "errors" in parsed && Array.isArray(parsed.errors)
           ? parsed.errors
-              .map((e) => (typeof e === "object" && e !== null && "message" in e && typeof e.message === "string" ? e.message : typeof e === "string" ? e : ""))
+              .map((e) =>
+                typeof e === "object" &&
+                e !== null &&
+                "message" in e &&
+                typeof e.message === "string"
+                  ? e.message
+                  : typeof e === "string"
+                    ? e
+                    : "",
+              )
               .filter(Boolean)
           : [];
       const joined = [msg, ...errs].filter(Boolean).join(" — ");
@@ -87,16 +106,23 @@ const readErrorText = async (res: Response) => {
   return text || `${res.status} ${res.statusText}`;
 };
 
-export const fetchPrForReview = async (args: { repo: string; number: number }): Promise<FetchedPrForReview> => {
+export const fetchPrForReview = async (args: {
+  repo: string;
+  number: number;
+}): Promise<FetchedPrForReview> => {
   const { repo, number } = args;
   const prRes = await githubRest({ path: `/repos/${repo}/pulls/${number}` });
-  if (!prRes.ok) throw new Error(`GitHub failed to load PR ${repo}#${number}: ${await readErrorText(prRes)}`);
+  if (!prRes.ok)
+    throw new Error(`GitHub failed to load PR ${repo}#${number}: ${await readErrorText(prRes)}`);
   const pr = prDetailSchema.parse(await prRes.json());
 
   const files: z.infer<typeof prFileSchema>[] = [];
   for (let page = 1; page <= 2; page += 1) {
-    const filesRes = await githubRest({ path: `/repos/${repo}/pulls/${number}/files?per_page=100&page=${page}` });
-    if (!filesRes.ok) throw new Error(`GitHub failed to load PR files: ${await readErrorText(filesRes)}`);
+    const filesRes = await githubRest({
+      path: `/repos/${repo}/pulls/${number}/files?per_page=100&page=${page}`,
+    });
+    if (!filesRes.ok)
+      throw new Error(`GitHub failed to load PR files: ${await readErrorText(filesRes)}`);
     const batch = prFilesSchema.parse(await filesRes.json());
     files.push(...batch);
     if (batch.length < 100) break;
@@ -108,7 +134,9 @@ export const fetchPrForReview = async (args: { repo: string; number: number }): 
   let truncatedCount = 0;
 
   // Review code files before lockfiles so huge lockfiles don't crowd out real changes.
-  const ordered = [...files].sort((a, b) => Number(lockfilePattern.test(a.filename)) - Number(lockfilePattern.test(b.filename)));
+  const ordered = [...files].sort(
+    (a, b) => Number(lockfilePattern.test(a.filename)) - Number(lockfilePattern.test(b.filename)),
+  );
 
   for (const file of ordered) {
     const header = `=== ${file.filename} (${file.status}, +${file.additions}/-${file.deletions}) ===`;
@@ -128,7 +156,9 @@ export const fetchPrForReview = async (args: { repo: string; number: number }): 
   }
 
   if (truncatedCount > 0) {
-    sections.push(`[Diff truncated: ${truncatedCount} additional file(s) omitted to stay within prompt budget.]`);
+    sections.push(
+      `[Diff truncated: ${truncatedCount} additional file(s) omitted to stay within prompt budget.]`,
+    );
   }
 
   return {
@@ -176,7 +206,10 @@ export const buildReviewPayload = (req: SubmitReviewRequest): BuiltReviewPayload
         body: formatCommentBody(comment),
       });
     } else {
-      const loc = comment.line !== null && comment.line > 0 ? `${comment.path}:${comment.line}` : comment.path;
+      const loc =
+        comment.line !== null && comment.line > 0
+          ? `${comment.path}:${comment.line}`
+          : comment.path;
       const heading = comment.title.trim() ? ` — **${comment.title.trim()}**` : "";
       bodyNotes.push(`- **\`${loc}\`**${heading}\n  ${comment.body.trim().replace(/\n/g, "\n  ")}`);
     }
@@ -185,7 +218,9 @@ export const buildReviewPayload = (req: SubmitReviewRequest): BuiltReviewPayload
   const trimmedBody = req.body.trim();
   const finalBody =
     bodyNotes.length > 0
-      ? [trimmedBody, `### Additional notes\n\n${bodyNotes.join("\n\n")}`].filter(Boolean).join("\n\n")
+      ? [trimmedBody, `### Additional notes\n\n${bodyNotes.join("\n\n")}`]
+          .filter(Boolean)
+          .join("\n\n")
       : trimmedBody;
 
   return {
@@ -198,10 +233,15 @@ export const buildReviewPayload = (req: SubmitReviewRequest): BuiltReviewPayload
 
 const reviewResponseSchema = z.object({ html_url: z.string() });
 
-export const submitPullRequestReview = async (req: SubmitReviewRequest): Promise<SubmitReviewResult> => {
+export const submitPullRequestReview = async (
+  req: SubmitReviewRequest,
+): Promise<SubmitReviewResult> => {
   const payload = buildReviewPayload(req);
   if (payload.event === "COMMENT" && !payload.body && payload.comments.length === 0) {
-    return { ok: false, error: "Add at least one comment or a summary before submitting a Comment review." };
+    return {
+      ok: false,
+      error: "Add at least one comment or a summary before submitting a Comment review.",
+    };
   }
 
   try {
@@ -211,7 +251,10 @@ export const submitPullRequestReview = async (req: SubmitReviewRequest): Promise
       body: payload,
     });
     if (!res.ok) {
-      return { ok: false, error: `GitHub rejected the review (${res.status}): ${await readErrorText(res)}` };
+      return {
+        ok: false,
+        error: `GitHub rejected the review (${res.status}): ${await readErrorText(res)}`,
+      };
     }
     const parsed = reviewResponseSchema.parse(await res.json());
     clearDashboardCache();

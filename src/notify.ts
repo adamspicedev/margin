@@ -29,9 +29,15 @@ const show = (alert: Pick<Alert, "title" | "body">, url: string | null, tag: str
   };
 };
 
-export const sendTestNotification = async (): Promise<{ ok: true } | { ok: false; error: string }> => {
+export const sendTestNotification = async (): Promise<
+  { ok: true } | { ok: false; error: string }
+> => {
   if (window.prMonitor) {
-    return window.prMonitor.notify({ title: "Margin", body: "Desktop notifications are working.", url: null });
+    return window.prMonitor.notify({
+      title: "Margin",
+      body: "Desktop notifications are working.",
+      url: null,
+    });
   }
   const allowed = await requestNotificationPermission();
   if (!allowed) return { ok: false, error: "Notifications are blocked in your browser settings." };
@@ -42,21 +48,42 @@ export const sendTestNotification = async (): Promise<{ ok: true } | { ok: false
 // Compares this refresh's alerts with the ones already seen. The very first
 // load only records a baseline, so opening the app doesn't fire a burst for
 // everything that was already there.
-export const diffAndNotify = (args: { items: Item[]; enabled: boolean; isMuted: (item: Item) => boolean }) => {
-  const current = args.items.flatMap((item) => item.alerts.map((alert) => ({ alert, url: item.pr.url, muted: args.isMuted(item) })));
-  const stored = readStored<string[] | null>(seenKey, null, (v): v is string[] | null => v === null || isStringArray(v));
-  writeStored(seenKey, current.map((c) => c.alert.key));
+export const diffAndNotify = (args: {
+  items: Item[];
+  enabled: boolean;
+  isMuted: (item: Item) => boolean;
+}) => {
+  const current = args.items.flatMap((item) =>
+    item.alerts.map((alert) => ({ alert, url: item.pr.url, muted: args.isMuted(item) })),
+  );
+  const stored = readStored<string[] | null>(
+    seenKey,
+    null,
+    (v): v is string[] | null => v === null || isStringArray(v),
+  );
+  writeStored(
+    seenKey,
+    current.map((c) => c.alert.key),
+  );
 
   if (stored === null) return [];
   const seen = new Set(stored);
   const fresh = current.filter((c) => !seen.has(c.alert.key) && !c.muted);
   const canShow =
     args.enabled &&
-    (Boolean(window.prMonitor) || ("Notification" in window && Notification.permission === "granted"));
+    (Boolean(window.prMonitor) ||
+      ("Notification" in window && Notification.permission === "granted"));
   if (canShow) {
     fresh.slice(0, maxIndividual).forEach((c) => show(c.alert, c.url, c.alert.key));
     if (fresh.length > maxIndividual) {
-      show({ title: `${fresh.length - maxIndividual} more updates`, body: "Open Margin to see them all." }, null, "margin-overflow");
+      show(
+        {
+          title: `${fresh.length - maxIndividual} more updates`,
+          body: "Open Margin to see them all.",
+        },
+        null,
+        "margin-overflow",
+      );
     }
   }
   return fresh.map((c) => c.alert.key);

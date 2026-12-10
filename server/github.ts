@@ -13,7 +13,12 @@ export class GitHubApiError extends Error {}
 let cachedToken: string | null = null;
 
 // Packaged macOS GUI apps don't inherit Homebrew's or ~/.local/bin PATH from the shell.
-const extraBinDirs = [path.join(os.homedir(), ".local/bin"), "/opt/homebrew/bin", "/usr/local/bin", "/usr/bin"];
+const extraBinDirs = [
+  path.join(os.homedir(), ".local/bin"),
+  "/opt/homebrew/bin",
+  "/usr/local/bin",
+  "/usr/bin",
+];
 
 const pathWithBrew = () => {
   const current = process.env.PATH ?? "";
@@ -39,7 +44,9 @@ export const getToken = async () => {
   } catch {
     // fall through to the auth error below
   }
-  throw new GitHubAuthError("Could not get a token from the GitHub CLI. Run `gh auth login`, then refresh.");
+  throw new GitHubAuthError(
+    "Could not get a token from the GitHub CLI. Run `gh auth login`, then refresh.",
+  );
 };
 
 const graphqlResponse = z.object({
@@ -47,7 +54,11 @@ const graphqlResponse = z.object({
   errors: z.array(z.object({ message: z.string() })).optional(),
 });
 
-const graphql = async (args: { query: string; variables?: Record<string, unknown>; retried?: boolean }): Promise<unknown> => {
+const graphql = async (args: {
+  query: string;
+  variables?: Record<string, unknown>;
+  retried?: boolean;
+}): Promise<unknown> => {
   const token = await getToken();
   const res = await fetch("https://api.github.com/graphql", {
     method: "POST",
@@ -64,7 +75,8 @@ const graphql = async (args: { query: string; variables?: Record<string, unknown
     cachedToken = null;
     return graphql({ ...args, retried: true });
   }
-  if (res.status === 401) throw new GitHubAuthError("GitHub rejected the gh CLI token. Run `gh auth login` again.");
+  if (res.status === 401)
+    throw new GitHubAuthError("GitHub rejected the gh CLI token. Run `gh auth login` again.");
   // GitHub GraphQL occasionally returns transient 502/503/504 on large search queries.
   if ((res.status === 502 || res.status === 503 || res.status === 504) && !args.retried) {
     return graphql({ ...args, retried: true });
@@ -132,11 +144,17 @@ export const prNode = z.object({
     ),
   }),
   reviewRequests: z.object({ nodes: z.array(z.object({ requestedReviewer })) }),
-  latestOpinionatedReviews: z.object({ nodes: z.array(z.object({ state: reviewState, author: actor })) }),
+  latestOpinionatedReviews: z.object({
+    nodes: z.array(z.object({ state: reviewState, author: actor })),
+  }),
   latestReviews: z.object({ nodes: z.array(z.object({ state: reviewState, author: actor })) }),
   myReviews: z.object({
     nodes: z.array(
-      z.object({ state: reviewState, submittedAt: z.string().nullable(), commit: z.object({ oid: z.string() }).nullable() }),
+      z.object({
+        state: reviewState,
+        submittedAt: z.string().nullable(),
+        commit: z.object({ oid: z.string() }).nullable(),
+      }),
     ),
   }),
   reviewThreads: z.object({ totalCount: z.number(), nodes: z.array(threadNode) }),
@@ -170,40 +188,127 @@ const viewerData = z.object({ viewer: z.object({ login: z.string() }) });
 // Sizes are tuned to stay well under GitHub's 500k node limit per query.
 const dashboardQuery = /* GraphQL */ `
   query Dashboard($login: String!, $requestedQ: String!, $reviewedQ: String!, $mineQ: String!) {
-    viewer { login avatarUrl }
-    rateLimit { remaining resetAt }
-    requested: search(query: $requestedQ, type: ISSUE, first: 50) { issueCount nodes { ...Pr } }
-    reviewed: search(query: $reviewedQ, type: ISSUE, first: 50) { issueCount nodes { ...Pr } }
-    mine: search(query: $mineQ, type: ISSUE, first: 50) { issueCount nodes { ...Pr } }
+    viewer {
+      login
+      avatarUrl
+    }
+    rateLimit {
+      remaining
+      resetAt
+    }
+    requested: search(query: $requestedQ, type: ISSUE, first: 50) {
+      issueCount
+      nodes {
+        ...Pr
+      }
+    }
+    reviewed: search(query: $reviewedQ, type: ISSUE, first: 50) {
+      issueCount
+      nodes {
+        ...Pr
+      }
+    }
+    mine: search(query: $mineQ, type: ISSUE, first: 50) {
+      issueCount
+      nodes {
+        ...Pr
+      }
+    }
   }
 
   fragment Pr on PullRequest {
-    id number title url isDraft createdAt updatedAt additions deletions headRefOid mergeable
-    author { login avatarUrl }
-    repository { nameWithOwner }
+    id
+    number
+    title
+    url
+    isDraft
+    createdAt
+    updatedAt
+    additions
+    deletions
+    headRefOid
+    mergeable
+    author {
+      login
+      avatarUrl
+    }
+    repository {
+      nameWithOwner
+    }
     commits(last: 40) {
       totalCount
-      nodes { commit { oid committedDate statusCheckRollup { state } } }
+      nodes {
+        commit {
+          oid
+          committedDate
+          statusCheckRollup {
+            state
+          }
+        }
+      }
     }
     reviewRequests(first: 20) {
       nodes {
         requestedReviewer {
           __typename
-          ... on User { login }
-          ... on Team { name }
+          ... on User {
+            login
+          }
+          ... on Team {
+            name
+          }
         }
       }
     }
-    latestOpinionatedReviews(first: 20) { nodes { state author { login } } }
-    latestReviews(first: 20) { nodes { state author { login } } }
-    myReviews: reviews(author: $login, last: 1, states: [APPROVED, CHANGES_REQUESTED, COMMENTED, DISMISSED]) {
-      nodes { state submittedAt commit { oid } }
+    latestOpinionatedReviews(first: 20) {
+      nodes {
+        state
+        author {
+          login
+        }
+      }
+    }
+    latestReviews(first: 20) {
+      nodes {
+        state
+        author {
+          login
+        }
+      }
+    }
+    myReviews: reviews(
+      author: $login
+      last: 1
+      states: [APPROVED, CHANGES_REQUESTED, COMMENTED, DISMISSED]
+    ) {
+      nodes {
+        state
+        submittedAt
+        commit {
+          oid
+        }
+      }
     }
     reviewThreads(first: 50) {
       totalCount
       nodes {
-        id isResolved isOutdated path line
-        comments(last: 20) { totalCount nodes { id url body createdAt author { login } } }
+        id
+        isResolved
+        isOutdated
+        path
+        line
+        comments(last: 20) {
+          totalCount
+          nodes {
+            id
+            url
+            body
+            createdAt
+            author {
+              login
+            }
+          }
+        }
       }
     }
   }
@@ -235,7 +340,10 @@ export const getAuthStatus = async (): Promise<AuthStatus> => {
     const loginMatch = loginPattern.exec(output);
     const scopesMatch = scopesPattern.exec(output);
     const scopes = scopesMatch?.[1]
-      ? scopesMatch[1].split(",").map((s) => s.replace(/['"\s]/g, "")).filter(Boolean)
+      ? scopesMatch[1]
+          .split(",")
+          .map((s) => s.replace(/['"\s]/g, ""))
+          .filter(Boolean)
       : [];
     return {
       kind: "signed-in",
@@ -245,9 +353,15 @@ export const getAuthStatus = async (): Promise<AuthStatus> => {
     };
   } catch (error) {
     if (error && typeof error === "object" && "code" in error && error.code === "ENOENT") {
-      return { kind: "missing-cli", message: "GitHub CLI (`gh`) was not found. Install it with `brew install gh`." };
+      return {
+        kind: "missing-cli",
+        message: "GitHub CLI (`gh`) was not found. Install it with `brew install gh`.",
+      };
     }
-    return { kind: "signed-out", message: "Not signed in to GitHub CLI. Sign in to connect your account." };
+    return {
+      kind: "signed-out",
+      message: "Not signed in to GitHub CLI. Sign in to connect your account.",
+    };
   }
 };
 

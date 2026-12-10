@@ -35,7 +35,10 @@ export const postReviewToGitHub = async (req: SubmitReviewRequest): Promise<Subm
 
 export const pickSkillFile = async () => {
   if (!window.prMonitor) return null;
-  return window.prMonitor.pickFile({ title: "Choose review skill markdown file", extensions: ["md", "txt"] });
+  return window.prMonitor.pickFile({
+    title: "Choose review skill markdown file",
+    extensions: ["md", "txt"],
+  });
 };
 
 export const pickReposDirectory = async () => {

@@ -2,7 +2,11 @@ import { useEffect, useState } from "react";
 import type { AiReviewConfig, SkillChoice } from "../shared/types.ts";
 
 // Small typed wrapper so settings, mutes and seen alerts survive reloads.
-export const readStored = <T,>(key: string, fallback: T, isValid: (value: unknown) => value is T): T => {
+export const readStored = <T>(
+  key: string,
+  fallback: T,
+  isValid: (value: unknown) => value is T,
+): T => {
   try {
     const raw = localStorage.getItem(key);
     if (raw === null) return fallback;
@@ -13,9 +17,10 @@ export const readStored = <T,>(key: string, fallback: T, isValid: (value: unknow
   }
 };
 
-export const writeStored = (key: string, value: unknown) => localStorage.setItem(key, JSON.stringify(value));
+export const writeStored = (key: string, value: unknown) =>
+  localStorage.setItem(key, JSON.stringify(value));
 
-export const useStored = <T,>(key: string, fallback: T, isValid: (value: unknown) => value is T) => {
+export const useStored = <T>(key: string, fallback: T, isValid: (value: unknown) => value is T) => {
   const [value, setValue] = useState(() => readStored(key, fallback, isValid));
   useEffect(() => writeStored(key, value), [key, value]);
   return [value, setValue] as const;
@@ -24,8 +29,11 @@ export const useStored = <T,>(key: string, fallback: T, isValid: (value: unknown
 export const isBoolean = (value: unknown): value is boolean => typeof value === "boolean";
 export const isNumber = (value: unknown): value is number => typeof value === "number";
 export const isStringRecord = (value: unknown): value is Record<string, string> =>
-  typeof value === "object" && value !== null && Object.values(value).every((v) => typeof v === "string");
-export const isStringArray = (value: unknown): value is string[] => Array.isArray(value) && value.every((v) => typeof v === "string");
+  typeof value === "object" &&
+  value !== null &&
+  Object.values(value).every((v) => typeof v === "string");
+export const isStringArray = (value: unknown): value is string[] =>
+  Array.isArray(value) && value.every((v) => typeof v === "string");
 
 const isSkillChoice = (value: unknown): value is SkillChoice => {
   if (typeof value !== "object" || value === null || !("kind" in value)) return false;
@@ -50,4 +58,3 @@ export const isAiReviewConfig = (value: unknown): value is AiReviewConfig =>
   isSkillChoice(value.skill) &&
   "reposRoot" in value &&
   typeof value.reposRoot === "string";
-

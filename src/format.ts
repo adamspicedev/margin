@@ -13,7 +13,14 @@ export const timeAgo = (iso: string, now = Date.now()) => {
   if (!match) return "just now";
   const [unit, size] = match;
   const n = Math.floor(seconds / size);
-  const short: Record<string, string> = { year: "y", month: "mo", week: "w", day: "d", hour: "h", minute: "m" };
+  const short: Record<string, string> = {
+    year: "y",
+    month: "mo",
+    week: "w",
+    day: "d",
+    hour: "h",
+    minute: "m",
+  };
   return `${n}${short[unit]} ago`;
 };
 

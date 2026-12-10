@@ -12,9 +12,15 @@ import {
 
 describe("parseGitHubRepoFromRemote", () => {
   it("extracts owner/repo from https, ssh, and scp-style git remotes", () => {
-    expect(parseGitHubRepoFromRemote("https://github.com/numberworks/nww-v3.git")).toBe("numberworks/nww-v3");
-    expect(parseGitHubRepoFromRemote("git@github.com:numberworks/nww-v3.git")).toBe("numberworks/nww-v3");
-    expect(parseGitHubRepoFromRemote("ssh://git@github.com/adamspicedev/margin")).toBe("adamspicedev/margin");
+    expect(parseGitHubRepoFromRemote("https://github.com/numberworks/nww-v3.git")).toBe(
+      "numberworks/nww-v3",
+    );
+    expect(parseGitHubRepoFromRemote("git@github.com:numberworks/nww-v3.git")).toBe(
+      "numberworks/nww-v3",
+    );
+    expect(parseGitHubRepoFromRemote("ssh://git@github.com/adamspicedev/margin")).toBe(
+      "adamspicedev/margin",
+    );
     expect(parseGitHubRepoFromRemote("https://gitlab.com/org/repo.git")).toBeNull();
   });
 });
@@ -73,7 +79,14 @@ describe("discoverPluginCacheSkills", () => {
   it("picks the latest plugin version, reads displayName, and flags user plugins", async () => {
     const cacheRoot = await fs.mkdtemp(path.join(os.tmpdir(), "margin-plugins-"));
     try {
-      const oldDir = path.join(cacheRoot, "created-by-me-remote", "thorough-pr-review", "0.1.0", "skills", "pr-review");
+      const oldDir = path.join(
+        cacheRoot,
+        "created-by-me-remote",
+        "thorough-pr-review",
+        "0.1.0",
+        "skills",
+        "pr-review",
+      );
       const newRoot = path.join(cacheRoot, "created-by-me-remote", "thorough-pr-review", "0.2.0");
       const newSkillDir = path.join(newRoot, "skills", "pr-review");
       await fs.mkdir(oldDir, { recursive: true });

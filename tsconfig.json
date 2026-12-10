@@ -16,5 +16,14 @@
     "noEmit": true,
     "types": ["node", "vite/client"]
   },
-  "include": ["electron", "scripts", "server", "shared", "src", "vite.config.ts"]
+  "include": [
+    "electron",
+    "scripts",
+    "server",
+    "shared",
+    "src",
+    "tests",
+    "playwright.config.ts",
+    "vite.config.ts"
+  ]
 }

@@ -42,7 +42,10 @@ const reviewJsonSchema = {
   additionalProperties: false,
   required: ["summary", "recommendedVerdict", "comments"],
   properties: {
-    summary: { type: "string", description: "Concise 2-4 sentence overall assessment of the pull request." },
+    summary: {
+      type: "string",
+      description: "Concise 2-4 sentence overall assessment of the pull request.",
+    },
     recommendedVerdict: { type: "string", enum: ["APPROVE", "REQUEST_CHANGES", "COMMENT"] },
     comments: {
       type: "array",
@@ -55,12 +58,16 @@ const reviewJsonSchema = {
           line: {
             type: "integer",
             minimum: 0,
-            description: "1-based line number from the R<n> or L<n> prefix in the diff, or 0 for a file-level note.",
+            description:
+              "1-based line number from the R<n> or L<n> prefix in the diff, or 0 for a file-level note.",
           },
           side: { type: "string", enum: ["RIGHT", "LEFT"] },
           severity: { type: "string", enum: ["critical", "warning", "suggestion", "nit"] },
           title: { type: "string", description: "Short 3-8 word summary of the issue." },
-          body: { type: "string", description: "Actionable explanation and suggested fix in Markdown." },
+          body: {
+            type: "string",
+            description: "Actionable explanation and suggested fix in Markdown.",
+          },
         },
       },
     },
@@ -91,10 +98,21 @@ const repoMatchesGitConfig = (configText: string, targetRepo: string) => {
   return false;
 };
 
-const skippedDirs = new Set(["node_modules", ".git", "dist", "dist-electron", "release", "build", "target"]);
+const skippedDirs = new Set([
+  "node_modules",
+  ".git",
+  "dist",
+  "dist-electron",
+  "release",
+  "build",
+  "target",
+]);
 
 // Walks reposRoot up to depth 2 so layouts like ~/Projects/repo and ~/Projects/org/repo both work.
-export const findLocalRepo = async (reposRoot: string, targetRepo: string): Promise<string | null> => {
+export const findLocalRepo = async (
+  reposRoot: string,
+  targetRepo: string,
+): Promise<string | null> => {
   const root = reposRoot.trim();
   if (!root) return null;
 
@@ -126,7 +144,9 @@ export const findLocalRepo = async (reposRoot: string, targetRepo: string): Prom
 
 const frontmatterPattern = /^---\r?\n([\s\S]*?)\r?\n---/;
 
-export const parseSkillFrontmatter = (markdown: string): { name?: string; description?: string } => {
+export const parseSkillFrontmatter = (
+  markdown: string,
+): { name?: string; description?: string } => {
   const match = frontmatterPattern.exec(markdown);
   if (!match?.[1]) return {};
   const fields: { name?: string; description?: string } = {};
@@ -248,8 +268,13 @@ export const discoverPluginCacheSkills = async (
   };
 
   for (const marketplace of marketplaces) {
-    if ((!marketplace.isDirectory() && !marketplace.isSymbolicLink()) || marketplace.name.startsWith(".")) continue;
-    const isUserPlugin = marketplace.name === "created-by-me-remote" || marketplace.name === "local";
+    if (
+      (!marketplace.isDirectory() && !marketplace.isSymbolicLink()) ||
+      marketplace.name.startsWith(".")
+    )
+      continue;
+    const isUserPlugin =
+      marketplace.name === "created-by-me-remote" || marketplace.name === "local";
     const marketplaceDir = path.join(cacheRoot, marketplace.name);
 
     let plugins;
@@ -260,7 +285,8 @@ export const discoverPluginCacheSkills = async (
     }
 
     for (const plugin of plugins) {
-      if ((!plugin.isDirectory() && !plugin.isSymbolicLink()) || plugin.name.startsWith(".")) continue;
+      if ((!plugin.isDirectory() && !plugin.isSymbolicLink()) || plugin.name.startsWith("."))
+        continue;
       const versionDir = await pickLatestVersionDir(path.join(marketplaceDir, plugin.name));
       if (!versionDir) continue;
 
@@ -282,7 +308,11 @@ export const discoverPluginCacheSkills = async (
       }
 
       for (const skillDir of skillDirs) {
-        if ((!skillDir.isDirectory() && !skillDir.isSymbolicLink()) || skillDir.name.startsWith(".")) continue;
+        if (
+          (!skillDir.isDirectory() && !skillDir.isSymbolicLink()) ||
+          skillDir.name.startsWith(".")
+        )
+          continue;
         await readSkillFile({
           skillPath: path.join(skillsDir, skillDir.name, "SKILL.md"),
           fallbackSkillName: skillDir.name,
@@ -297,7 +327,9 @@ export const discoverPluginCacheSkills = async (
 };
 
 const isReviewSkill = (skill: DiscoveredSkill) =>
-  /review|pr\b|code-simplifier/i.test(`${skill.pluginName ?? ""} ${skill.name} ${skill.description}`);
+  /review|pr\b|code-simplifier/i.test(
+    `${skill.pluginName ?? ""} ${skill.name} ${skill.description}`,
+  );
 
 const skillTier = (skill: DiscoveredSkill) => {
   if (skill.isUserPlugin && isReviewSkill(skill)) return 3;
@@ -367,7 +399,10 @@ export const discoverSkills = async (): Promise<DiscoveredSkill[]> => {
 
 const probeCli = async (cmd: string, args: string[]): Promise<string | null> => {
   try {
-    const { stdout, stderr } = await execFileAsync(cmd, args, { env: envWithCliPaths(), timeout: 5_000 });
+    const { stdout, stderr } = await execFileAsync(cmd, args, {
+      env: envWithCliPaths(),
+      timeout: 5_000,
+    });
     return (stdout || stderr).trim().split(/\r?\n/)[0] ?? null;
   } catch {
     return null;
@@ -376,7 +411,10 @@ const probeCli = async (cmd: string, args: string[]): Promise<string | null> => 
 
 const probeCodexLoggedIn = async (): Promise<boolean> => {
   try {
-    const { stdout, stderr } = await execFileAsync("codex", ["login", "status"], { env: envWithCliPaths(), timeout: 5_000 });
+    const { stdout, stderr } = await execFileAsync("codex", ["login", "status"], {
+      env: envWithCliPaths(),
+      timeout: 5_000,
+    });
     return /logged in/i.test(`${stdout}\n${stderr}`);
   } catch {
     return false;
@@ -523,10 +561,12 @@ const buildPrompt = (args: {
     "Line numbering guide for the annotated diff below:",
     "- Lines prefixed `R<n> +...` or `R<n>  ...` belong to side `RIGHT` at 1-based line `<n>`.",
     "- Lines prefixed `L<n> -...` belong to side `LEFT` at 1-based line `<n>`.",
-    "- If a comment applies generally to a file rather than a diff line, use `line: 0` and `side: \"RIGHT\"`.",
+    '- If a comment applies generally to a file rather than a diff line, use `line: 0` and `side: "RIGHT"`.',
     "- Return only valid JSON matching the requested schema. If the PR looks clean, return an empty `comments` array and recommend `APPROVE`.",
     "",
-    pr.description.trim() ? `<pr_description>\n${pr.description.slice(0, 4000)}\n</pr_description>\n` : "",
+    pr.description.trim()
+      ? `<pr_description>\n${pr.description.slice(0, 4000)}\n</pr_description>\n`
+      : "",
     `<annotated_diff>\n${pr.annotatedDiff}\n</annotated_diff>`,
   ]
     .filter(Boolean)
@@ -570,7 +610,8 @@ const runWithClaude = async (args: {
     throw new Error(envelope.result || "Claude Code returned an error.");
   }
 
-  const rawStructured = envelope.structured_output ?? (envelope.result ? extractLastJsonObject(envelope.result) : null);
+  const rawStructured =
+    envelope.structured_output ?? (envelope.result ? extractLastJsonObject(envelope.result) : null);
   if (!rawStructured) {
     throw new Error("Claude Code did not return structured review output.");
   }

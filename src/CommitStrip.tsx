@@ -23,8 +23,15 @@ export const CommitStrip = ({ pr }: { pr: PullRequest }) => {
     : `${pr.totalCommits} commits`;
 
   return (
-    <div className="flex h-[22px] items-start gap-[3px]" role="img" aria-label={label} title={label}>
-      {hidden > 0 && <span className="mr-[3px] font-mono text-[11px] leading-[14px] text-muted">+{hidden}</span>}
+    <div
+      className="flex h-[22px] items-start gap-[3px]"
+      role="img"
+      aria-label={label}
+      title={label}
+    >
+      {hidden > 0 && (
+        <span className="mr-[3px] font-mono text-[11px] leading-[14px] text-muted">+{hidden}</span>
+      )}
       {commits.map((c, i) => {
         const tickNew = isNew(i, c.committedAt);
         const tickClass = tickNew

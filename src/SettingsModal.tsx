@@ -10,29 +10,15 @@ import { Tabs, TabsList, TabsPanel, TabsTab } from "@ui-sdk/react/tabs";
 import { Switch, SwitchThumb } from "@ui-sdk/react/switch";
 import { Icon } from "./Icon.tsx";
 import { useCallback, useEffect, useState } from "react";
-import type {
-  AiCapabilities,
-  AiProvider,
-  AiReviewConfig,
-  AuthStatus,
-} from "../shared/types.ts";
-import {
-  basenameFromPath,
-  pickReposDirectory,
-  pickSkillFile,
-} from "./aiClient.ts";
+import type { AiCapabilities, AiProvider, AiReviewConfig, AuthStatus } from "../shared/types.ts";
+import { basenameFromPath, pickReposDirectory, pickSkillFile } from "./aiClient.ts";
 import {
   notificationsDenied,
   requestNotificationPermission,
   sendTestNotification,
 } from "./notify.ts";
 import { SkillCombobox } from "./SkillCombobox.tsx";
-import {
-  btnPrimaryClass,
-  btnQuietClass,
-  closeBtnClass,
-  linkBtnClass,
-} from "./ui.ts";
+import { btnPrimaryClass, btnQuietClass, closeBtnClass, linkBtnClass } from "./ui.ts";
 
 const intervals = [
   { ms: 60_000, label: "Every minute" },
@@ -166,9 +152,7 @@ export const SettingsModal = (props: SettingsModalProps) => {
       version: null,
     },
   ];
-  const selectedProvider = providers.find(
-    (provider) => provider.id === aiConfig.provider,
-  );
+  const selectedProvider = providers.find((provider) => provider.id === aiConfig.provider);
 
   return (
     <Dialog
@@ -193,20 +177,13 @@ export const SettingsModal = (props: SettingsModalProps) => {
               Make Margin work the way you do.
             </DialogDescription>
           </div>
-          <DialogClose
-            type="button"
-            className={closeBtnClass}
-            aria-label="Close settings"
-          >
+          <DialogClose type="button" className={closeBtnClass} aria-label="Close settings">
             <Icon name="close" size={18} />
           </DialogClose>
         </header>
 
         <Tabs defaultValue="general" className="settings-tabs">
-          <TabsList
-            aria-label="Settings sections"
-            className="settings-tab-list"
-          >
+          <TabsList aria-label="Settings sections" className="settings-tab-list">
             <TabsTab value="general" className="settings-tab">
               <Icon name="settings" size={16} />
               General
@@ -224,14 +201,9 @@ export const SettingsModal = (props: SettingsModalProps) => {
           <TabsPanel value="general" className="settings-page">
             <div className="settings-page-heading">
               <h2>Your daily workflow</h2>
-              <p>
-                Choose what shows up in your queue and when you hear about it.
-              </p>
+              <p>Choose what shows up in your queue and when you hear about it.</p>
             </div>
-            <section
-              className="settings-section"
-              aria-labelledby="queue-preferences-title"
-            >
+            <section className="settings-section" aria-labelledby="queue-preferences-title">
               <h3 id="queue-preferences-title">
                 <Icon name="inbox" size={16} />
                 Review queue
@@ -239,15 +211,10 @@ export const SettingsModal = (props: SettingsModalProps) => {
               <div className="preference-group">
                 <div className="preference-row">
                   <div>
-                    <label
-                      id="hide-drafts-label"
-                      htmlFor="settings-hide-drafts"
-                    >
+                    <label id="hide-drafts-label" htmlFor="settings-hide-drafts">
                       Hide others’ drafts
                     </label>
-                    <p id="hide-drafts-help">
-                      Your own draft pull requests always stay visible.
-                    </p>
+                    <p id="hide-drafts-help">Your own draft pull requests always stay visible.</p>
                   </div>
                   <Switch
                     id="settings-hide-drafts"
@@ -262,21 +229,15 @@ export const SettingsModal = (props: SettingsModalProps) => {
                 </div>
                 <div className="preference-row">
                   <div>
-                    <label htmlFor="settings-interval">
-                      Refresh automatically
-                    </label>
-                    <p id="settings-interval-help">
-                      Keep your queue up to date with GitHub.
-                    </p>
+                    <label htmlFor="settings-interval">Refresh automatically</label>
+                    <p id="settings-interval-help">Keep your queue up to date with GitHub.</p>
                   </div>
                   <select
                     id="settings-interval"
                     className="settings-input settings-interval"
                     aria-describedby="settings-interval-help"
                     value={props.intervalMs}
-                    onChange={(event) =>
-                      props.onChangeIntervalMs(Number(event.target.value))
-                    }
+                    onChange={(event) => props.onChangeIntervalMs(Number(event.target.value))}
                   >
                     {intervals.map((interval) => (
                       <option key={interval.ms} value={interval.ms}>
@@ -287,10 +248,7 @@ export const SettingsModal = (props: SettingsModalProps) => {
                 </div>
               </div>
             </section>
-            <section
-              className="settings-section"
-              aria-labelledby="notification-preferences-title"
-            >
+            <section className="settings-section" aria-labelledby="notification-preferences-title">
               <h3 id="notification-preferences-title">
                 <Icon name="bell" size={16} />
                 Notifications
@@ -298,15 +256,11 @@ export const SettingsModal = (props: SettingsModalProps) => {
               <div className="preference-group">
                 <div className="preference-row">
                   <div>
-                    <label
-                      id="desktop-alerts-label"
-                      htmlFor="settings-notifications"
-                    >
+                    <label id="desktop-alerts-label" htmlFor="settings-notifications">
                       Desktop alerts
                     </label>
                     <p id="desktop-alerts-help">
-                      Get notified about review requests, replies, and changes
-                      that need you.
+                      Get notified about review requests, replies, and changes that need you.
                     </p>
                   </div>
                   <Switch
@@ -315,9 +269,7 @@ export const SettingsModal = (props: SettingsModalProps) => {
                     aria-labelledby="desktop-alerts-label"
                     aria-describedby="desktop-alerts-help"
                     checked={props.notify}
-                    onCheckedChange={(checked) =>
-                      void handleToggleNotify(checked)
-                    }
+                    onCheckedChange={(checked) => void handleToggleNotify(checked)}
                     disabled={permissionDenied}
                   >
                     <SwitchThumb className="settings-switch-thumb" />
@@ -336,9 +288,7 @@ export const SettingsModal = (props: SettingsModalProps) => {
                     <button
                       type="button"
                       className={linkBtnClass}
-                      onClick={() =>
-                        void window.prMonitor?.openNotificationSettings()
-                      }
+                      onClick={() => void window.prMonitor?.openNotificationSettings()}
                     >
                       macOS notification settings ↗
                     </button>
@@ -361,10 +311,7 @@ export const SettingsModal = (props: SettingsModalProps) => {
           <TabsPanel value="ai" className="settings-page">
             <div className="settings-page-heading">
               <h2>A reviewer that fits your workflow</h2>
-              <p>
-                Set the defaults for AI reviews. You can change them for each
-                pull request.
-              </p>
+              <p>Set the defaults for AI reviews. You can change them for each pull request.</p>
             </div>
             <div className="settings-form-grid">
               <div className="settings-field">
@@ -381,11 +328,7 @@ export const SettingsModal = (props: SettingsModalProps) => {
                   }
                 >
                   {providers.map((provider) => (
-                    <option
-                      key={provider.id}
-                      value={provider.id}
-                      disabled={!provider.available}
-                    >
+                    <option key={provider.id} value={provider.id} disabled={!provider.available}>
                       {provider.label}
                       {!provider.available
                         ? " — not installed"
@@ -410,19 +353,13 @@ export const SettingsModal = (props: SettingsModalProps) => {
                   className="settings-input"
                   placeholder="Use provider default"
                   value={aiConfig.model}
-                  onChange={(event) =>
-                    onChangeAiConfig({ ...aiConfig, model: event.target.value })
-                  }
+                  onChange={(event) => onChangeAiConfig({ ...aiConfig, model: event.target.value })}
                 />
-                <p className="settings-field-hint">
-                  Leave blank to use your CLI’s default model.
-                </p>
+                <p className="settings-field-hint">Leave blank to use your CLI’s default model.</p>
               </div>
               <div className="settings-field settings-field-wide">
                 <div className="settings-field-label">
-                  <label htmlFor="settings-default-skill">
-                    Review instructions
-                  </label>
+                  <label htmlFor="settings-default-skill">Review instructions</label>
                   {aiConfig.skill.kind === "file" && (
                     <button
                       type="button"
@@ -443,9 +380,7 @@ export const SettingsModal = (props: SettingsModalProps) => {
                   value={aiConfig.skill}
                   skills={capabilities?.skills ?? []}
                   onChange={(skill) => onChangeAiConfig({ ...aiConfig, skill })}
-                  onPickCustomFile={
-                    window.prMonitor ? handlePickSkillFile : undefined
-                  }
+                  onPickCustomFile={window.prMonitor ? handlePickSkillFile : undefined}
                 />
                 <p className="settings-field-hint">
                   Choose a skill to guide what your reviewer looks for.
@@ -457,9 +392,7 @@ export const SettingsModal = (props: SettingsModalProps) => {
                 )}
               </div>
               <div className="settings-field settings-field-wide">
-                <label htmlFor="settings-repositories">
-                  Local repositories folder
-                </label>
+                <label htmlFor="settings-repositories">Local repositories folder</label>
                 <div className="settings-folder-field">
                   <Icon name="folder" size={17} />
                   <input
@@ -475,26 +408,20 @@ export const SettingsModal = (props: SettingsModalProps) => {
                     }
                   />
                   {window.prMonitor && (
-                    <button
-                      type="button"
-                      className={btnQuietClass}
-                      onClick={handlePickReposDir}
-                    >
+                    <button type="button" className={btnQuietClass} onClick={handlePickReposDir}>
                       Browse…
                     </button>
                   )}
                 </div>
                 <p className="settings-field-hint">
-                  Matching checkouts give the reviewer more context about your
-                  code.
+                  Matching checkouts give the reviewer more context about your code.
                 </p>
               </div>
             </div>
             <div className="settings-info">
               <Icon name="review" size={18} />
               <p>
-                Reviews run locally in read-only mode. You choose which comments
-                to post to GitHub.
+                Reviews run locally in read-only mode. You choose which comments to post to GitHub.
               </p>
             </div>
           </TabsPanel>
@@ -502,9 +429,7 @@ export const SettingsModal = (props: SettingsModalProps) => {
           <TabsPanel value="account" className="settings-page">
             <div className="settings-page-heading">
               <h2>Your GitHub connection</h2>
-              <p>
-                Margin connects through the GitHub CLI account on this computer.
-              </p>
+              <p>Margin connects through the GitHub CLI account on this computer.</p>
             </div>
             <div className="settings-account-card" aria-busy={checkingAuth}>
               {auth?.kind === "signed-in" ? (
@@ -554,10 +479,7 @@ export const SettingsModal = (props: SettingsModalProps) => {
               )}
             </div>
             {authError && (
-              <p
-                className="settings-feedback settings-feedback-error"
-                role="alert"
-              >
+              <p className="settings-feedback settings-feedback-error" role="alert">
                 {authError}
               </p>
             )}
@@ -568,9 +490,7 @@ export const SettingsModal = (props: SettingsModalProps) => {
                 onClick={handleLogin}
                 disabled={auth?.kind === "missing-cli"}
               >
-                {auth?.kind === "signed-in"
-                  ? "Switch account…"
-                  : "Sign in with GitHub CLI…"}
+                {auth?.kind === "signed-in" ? "Switch account…" : "Sign in with GitHub CLI…"}
               </button>
               <button
                 type="button"
@@ -584,15 +504,14 @@ export const SettingsModal = (props: SettingsModalProps) => {
             </div>
             {loginLaunched && (
               <p className="settings-feedback" role="status">
-                Finish signing in in Terminal, then select{" "}
-                <strong>Re-check connection</strong>.
+                Finish signing in in Terminal, then select <strong>Re-check connection</strong>.
               </p>
             )}
             <div className="settings-info">
               <Icon name="account" size={18} />
               <p>
-                Your existing CLI login handles authentication. Margin doesn’t
-                store a personal access token.
+                Your existing CLI login handles authentication. Margin doesn’t store a personal
+                access token.
               </p>
             </div>
           </TabsPanel>

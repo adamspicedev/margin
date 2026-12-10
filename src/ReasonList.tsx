@@ -42,7 +42,9 @@ const Threads = ({ threads }: { threads: ThreadSummary[] }) => (
             {t.isOutdated && " · outdated"}
           </span>
           <span className="text-xs text-muted">{timeAgo(t.lastAt)}</span>
-          <span className="col-span-full truncate text-muted">{t.lastBody.replace(/\s+/g, " ").slice(0, 160)}</span>
+          <span className="col-span-full truncate text-muted">
+            {t.lastBody.replace(/\s+/g, " ").slice(0, 160)}
+          </span>
         </a>
       </li>
     ))}
@@ -62,7 +64,8 @@ export const ReasonList = ({ reasons }: { reasons: Reason[] }) => (
         case "re-review-requested":
           return (
             <Line key={reason.kind} tone="act">
-              Review again · you {reviewVerb[reason.myLastState]}, then {describeSince(reason.since)}
+              Review again · you {reviewVerb[reason.myLastState]}, then{" "}
+              {describeSince(reason.since)}
             </Line>
           );
         case "new-commits":

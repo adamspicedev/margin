@@ -41,8 +41,7 @@ const reviewerChipStyle: Record<Reviewer["state"], string> = {
   PENDING: "border-rule text-muted",
 };
 
-const sizedAvatar = (url: string) =>
-  `${url}${url.includes("?") ? "&" : "?"}s=40`;
+const sizedAvatar = (url: string) => `${url}${url.includes("?") ? "&" : "?"}s=40`;
 
 const ReviewerChip = ({ reviewer }: { reviewer: Reviewer }) => {
   const name = reviewer.kind === "user" ? reviewer.login : `@${reviewer.name}`;
@@ -64,19 +63,14 @@ export const PrRow = (props: {
   onOpenReview: (trigger: HTMLButtonElement) => void;
 }) => {
   const { pr, reasons, bucket } = props.item;
-  const hasFailingChecksReason = reasons.some(
-    ({ kind }) => kind === "checks-failing",
-  );
+  const hasFailingChecksReason = reasons.some(({ kind }) => kind === "checks-failing");
   const hasReviewHistory = pr.myReview && pr.recentCommits.length > 0;
   return (
     <article
       className={`pr-row pr-row-${bucket} ${props.isNew ? "pr-row-new" : ""} ${props.muted ? "pr-row-muted" : ""}`}
     >
       <div className="pr-state-icon" aria-hidden="true">
-        <Icon
-          name={pr.isDraft ? "review" : bucket === "quiet" ? "check" : "review"}
-          size={19}
-        />
+        <Icon name={pr.isDraft ? "review" : bucket === "quiet" ? "check" : "review"} size={19} />
       </div>
       <div className="min-w-0">
         <div className="flex flex-wrap items-center gap-2">
@@ -120,20 +114,14 @@ export const PrRow = (props: {
             />
           )}
           <span className="author-name">{pr.author?.login ?? "ghost"}</span>
-          <span
-            className="pr-updated"
-            title={new Date(pr.updatedAt).toLocaleString()}
-          >
+          <span className="pr-updated" title={new Date(pr.updatedAt).toLocaleString()}>
             · {timeAgo(pr.updatedAt)}
           </span>
         </div>
         <div className="flex flex-wrap items-center gap-3">
           {!hasFailingChecksReason && (
             <span className="inline-flex items-center gap-[5px]">
-              <span
-                className={`h-2 w-2 rounded-full ${checkDotColor[pr.checks]}`}
-                aria-hidden
-              />
+              <span className={`h-2 w-2 rounded-full ${checkDotColor[pr.checks]}`} aria-hidden />
               {checkLabel[pr.checks]}
             </span>
           )}
@@ -142,9 +130,7 @@ export const PrRow = (props: {
             <span className="text-red">−{pr.deletions}</span>
           </span>
           {pr.unresolvedThreads > 0 && (
-            <span className="text-muted">
-              {pr.unresolvedThreads} unresolved
-            </span>
+            <span className="text-muted">{pr.unresolvedThreads} unresolved</span>
           )}
         </div>
         {hasReviewHistory && <CommitStrip pr={pr} />}
@@ -160,11 +146,7 @@ export const PrRow = (props: {
           <button
             type="button"
             className="mute-button"
-            title={
-              props.muted
-                ? "Return to your queue"
-                : "Mute until there is new activity"
-            }
+            title={props.muted ? "Return to your queue" : "Mute until there is new activity"}
             onClick={props.onToggleMute}
           >
             <Icon name="muted" size={13} />
@@ -179,9 +161,7 @@ export const PrRow = (props: {
                 {pr.reviewers.map((reviewer) => (
                   <ReviewerChip
                     key={
-                      reviewer.kind === "user"
-                        ? `user:${reviewer.login}`
-                        : `team:${reviewer.name}`
+                      reviewer.kind === "user" ? `user:${reviewer.login}` : `team:${reviewer.name}`
                     }
                     reviewer={reviewer}
                   />

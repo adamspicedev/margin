@@ -1,4 +1,13 @@
-import { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, Notification, shell } from "electron";
+import {
+  app,
+  BrowserWindow,
+  dialog,
+  ipcMain,
+  Menu,
+  nativeImage,
+  Notification,
+  shell,
+} from "electron";
 import type { MenuItemConstructorOptions } from "electron";
 import { execFile } from "node:child_process";
 import path from "node:path";
@@ -99,7 +108,13 @@ const buildMenu = () => {
     {
       label: "Window",
       submenu: isMac
-        ? [{ role: "minimize" }, { role: "zoom" }, { type: "separator" }, { role: "front" }, { role: "close" }]
+        ? [
+            { role: "minimize" },
+            { role: "zoom" },
+            { type: "separator" },
+            { role: "front" },
+            { role: "close" },
+          ]
         : [{ role: "minimize" }, { role: "close" }],
     },
   ];
@@ -188,22 +203,31 @@ ipcMain.handle("ai:review", (_event, req: AiReviewRequest) => runAiReview(req));
 
 ipcMain.handle("review:submit", (_event, req: SubmitReviewRequest) => submitPullRequestReview(req));
 
-ipcMain.handle("dialog:pick-file", async (_event, args?: { title?: string; extensions?: string[] }) => {
-  const options: Electron.OpenDialogOptions = {
-    title: args?.title ?? "Choose file",
-    properties: ["openFile"],
-    filters: args?.extensions?.length ? [{ name: "Markdown", extensions: args.extensions }] : undefined,
-  };
-  const result = mainWindow ? await dialog.showOpenDialog(mainWindow, options) : await dialog.showOpenDialog(options);
-  return result.canceled ? null : (result.filePaths[0] ?? null);
-});
+ipcMain.handle(
+  "dialog:pick-file",
+  async (_event, args?: { title?: string; extensions?: string[] }) => {
+    const options: Electron.OpenDialogOptions = {
+      title: args?.title ?? "Choose file",
+      properties: ["openFile"],
+      filters: args?.extensions?.length
+        ? [{ name: "Markdown", extensions: args.extensions }]
+        : undefined,
+    };
+    const result = mainWindow
+      ? await dialog.showOpenDialog(mainWindow, options)
+      : await dialog.showOpenDialog(options);
+    return result.canceled ? null : (result.filePaths[0] ?? null);
+  },
+);
 
 ipcMain.handle("dialog:pick-dir", async (_event, args?: { title?: string }) => {
   const options: Electron.OpenDialogOptions = {
     title: args?.title ?? "Choose folder",
     properties: ["openDirectory"],
   };
-  const result = mainWindow ? await dialog.showOpenDialog(mainWindow, options) : await dialog.showOpenDialog(options);
+  const result = mainWindow
+    ? await dialog.showOpenDialog(mainWindow, options)
+    : await dialog.showOpenDialog(options);
   return result.canceled ? null : (result.filePaths[0] ?? null);
 });
 
@@ -228,7 +252,9 @@ const sendOsascriptNotification = async (payload: NotifyPayload): Promise<Notify
 
 ipcMain.handle("notify:show", async (_event, payload: NotifyPayload): Promise<NotifyResult> => {
   if (!Notification.isSupported()) {
-    return isMac ? sendOsascriptNotification(payload) : { ok: false, error: "Notifications are not supported on this system." };
+    return isMac
+      ? sendOsascriptNotification(payload)
+      : { ok: false, error: "Notifications are not supported on this system." };
   }
   return new Promise<NotifyResult>((resolve) => {
     let settled = false;
@@ -263,7 +289,9 @@ ipcMain.handle("notify:show", async (_event, payload: NotifyPayload): Promise<No
 
 ipcMain.handle("notify:open-settings", async () => {
   if (isMac) {
-    await shell.openExternal("x-apple.systempreferences:com.apple.Notifications-Settings.extension");
+    await shell.openExternal(
+      "x-apple.systempreferences:com.apple.Notifications-Settings.extension",
+    );
   }
 });
 

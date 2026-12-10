@@ -6,7 +6,10 @@ const viewer = "me";
 
 type Comment = { login: string; id?: string };
 
-const thread = (args: { comments: Comment[]; isResolved?: boolean }): PrNode["reviewThreads"]["nodes"][number] => ({
+const thread = (args: {
+  comments: Comment[];
+  isResolved?: boolean;
+}): PrNode["reviewThreads"]["nodes"][number] => ({
   id: `thread-${args.comments.map((c) => c.login).join("-")}`,
   isResolved: args.isResolved ?? false,
   isOutdated: false,
@@ -41,7 +44,11 @@ const makeNode = (overrides: Partial<PrNode> = {}): PrNode => ({
   commits: {
     totalCount: 3,
     nodes: ["c1", "c2", "c3"].map((oid, i) => ({
-      commit: { oid, committedDate: `2026-12-0${i + 1}T12:00:00Z`, statusCheckRollup: { state: "SUCCESS" } },
+      commit: {
+        oid,
+        committedDate: `2026-12-0${i + 1}T12:00:00Z`,
+        statusCheckRollup: { state: "SUCCESS" },
+      },
     })),
   },
   reviewRequests: { nodes: [] },
@@ -52,46 +59,75 @@ const makeNode = (overrides: Partial<PrNode> = {}): PrNode => ({
   ...overrides,
 });
 
-const kinds = (node: PrNode, requested = false) => classify({ node, viewer, requested }).reasons.map((r) => r.kind);
+const kinds = (node: PrNode, requested = false) =>
+  classify({ node, viewer, requested }).reasons.map((r) => r.kind);
 
 describe("classify as reviewer", () => {
   it("flags a first review request", () => {
-    const node = makeNode({ reviewRequests: { nodes: [{ requestedReviewer: { __typename: "User", login: viewer } }] } });
+    const node = makeNode({
+      reviewRequests: { nodes: [{ requestedReviewer: { __typename: "User", login: viewer } }] },
+    });
     const item = classify({ node, viewer, requested: true });
     expect(item.bucket).toBe("waiting");
     expect(item.reasons).toEqual([{ kind: "review-requested", teams: [] }]);
   });
 
   it("names the team when the request came through a team", () => {
-    const node = makeNode({ reviewRequests: { nodes: [{ requestedReviewer: { __typename: "Team", name: "frontend" } }] } });
-    expect(classify({ node, viewer, requested: true }).reasons).toEqual([{ kind: "review-requested", teams: ["frontend"] }]);
+    const node = makeNode({
+      reviewRequests: { nodes: [{ requestedReviewer: { __typename: "Team", name: "frontend" } }] },
+    });
+    expect(classify({ node, viewer, requested: true }).reasons).toEqual([
+      { kind: "review-requested", teams: ["frontend"] },
+    ]);
   });
 
   it("treats a request after an earlier review as a re-review with a commit count", () => {
     const node = makeNode({
       reviewRequests: { nodes: [{ requestedReviewer: { __typename: "User", login: viewer } }] },
-      myReviews: { nodes: [{ state: "CHANGES_REQUESTED", submittedAt: "2026-12-01T13:00:00Z", commit: { oid: "c1" } }] },
+      myReviews: {
+        nodes: [
+          {
+            state: "CHANGES_REQUESTED",
+            submittedAt: "2026-12-01T13:00:00Z",
+            commit: { oid: "c1" },
+          },
+        ],
+      },
     });
     const item = classify({ node, viewer, requested: true });
-    expect(item.reasons[0]).toEqual({ kind: "re-review-requested", since: { kind: "exact", newCommits: 2 }, myLastState: "CHANGES_REQUESTED" });
+    expect(item.reasons[0]).toEqual({
+      kind: "re-review-requested",
+      since: { kind: "exact", newCommits: 2 },
+      myLastState: "CHANGES_REQUESTED",
+    });
     expect(item.bucket).toBe("waiting");
   });
 
   it("marks reviewed PRs with new commits as changed, not waiting", () => {
-    const node = makeNode({ myReviews: { nodes: [{ state: "APPROVED", submittedAt: "2026-12-02T13:00:00Z", commit: { oid: "c2" } }] } });
+    const node = makeNode({
+      myReviews: {
+        nodes: [{ state: "APPROVED", submittedAt: "2026-12-02T13:00:00Z", commit: { oid: "c2" } }],
+      },
+    });
     const item = classify({ node, viewer, requested: false });
     expect(item.bucket).toBe("changed");
     expect(item.alerts[0]?.key).toBe("pr1:commits:c3");
   });
 
   it("keeps reviewed PRs at your commit quiet", () => {
-    const node = makeNode({ myReviews: { nodes: [{ state: "APPROVED", submittedAt: "2026-12-03T13:00:00Z", commit: { oid: "c3" } }] } });
+    const node = makeNode({
+      myReviews: {
+        nodes: [{ state: "APPROVED", submittedAt: "2026-12-03T13:00:00Z", commit: { oid: "c3" } }],
+      },
+    });
     expect(classify({ node, viewer, requested: false }).bucket).toBe("quiet");
   });
 
   it("surfaces unresolved threads you joined where someone else spoke last", () => {
     const node = makeNode({
-      myReviews: { nodes: [{ state: "COMMENTED", submittedAt: "2026-12-03T13:00:00Z", commit: { oid: "c3" } }] },
+      myReviews: {
+        nodes: [{ state: "COMMENTED", submittedAt: "2026-12-03T13:00:00Z", commit: { oid: "c3" } }],
+      },
       reviewThreads: {
         totalCount: 4,
         nodes: [
@@ -106,26 +142,49 @@ describe("classify as reviewer", () => {
     expect(item.bucket).toBe("waiting");
     expect(item.reasons).toHaveLength(1);
     const reason = item.reasons[0];
-    expect(reason?.kind === "replies-waiting" && reason.threads.map((t) => t.lastCommentId)).toEqual(["reply"]);
+    expect(
+      reason?.kind === "replies-waiting" && reason.threads.map((t) => t.lastCommentId),
+    ).toEqual(["reply"]);
   });
 });
 
 describe("classify as author", () => {
-  const mine = (overrides: Partial<PrNode>) => makeNode({ author: { login: viewer, avatarUrl: "" }, ...overrides });
+  const mine = (overrides: Partial<PrNode>) =>
+    makeNode({ author: { login: viewer, avatarUrl: "" }, ...overrides });
 
   it("collects changes requested, unanswered comments, failing checks and conflicts", () => {
     const node = mine({
       mergeable: "CONFLICTING",
-      latestOpinionatedReviews: { nodes: [{ state: "CHANGES_REQUESTED", author: { login: "bob" } }] },
+      latestOpinionatedReviews: {
+        nodes: [{ state: "CHANGES_REQUESTED", author: { login: "bob" } }],
+      },
       reviewThreads: { totalCount: 1, nodes: [thread({ comments: [{ login: "bob" }] })] },
-      commits: { totalCount: 1, nodes: [{ commit: { oid: "c3", committedDate: "2026-12-01T00:00:00Z", statusCheckRollup: { state: "FAILURE" } } }] },
+      commits: {
+        totalCount: 1,
+        nodes: [
+          {
+            commit: {
+              oid: "c3",
+              committedDate: "2026-12-01T00:00:00Z",
+              statusCheckRollup: { state: "FAILURE" },
+            },
+          },
+        ],
+      },
     });
-    expect(kinds(node)).toEqual(["changes-requested", "unanswered-comments", "checks-failing", "merge-conflict"]);
+    expect(kinds(node)).toEqual([
+      "changes-requested",
+      "unanswered-comments",
+      "checks-failing",
+      "merge-conflict",
+    ]);
     expect(classify({ node, viewer, requested: false }).bucket).toBe("mine");
   });
 
   it("calls an approved, green, mergeable PR ready to merge", () => {
-    const node = mine({ latestOpinionatedReviews: { nodes: [{ state: "APPROVED", author: { login: "bob" } }] } });
+    const node = mine({
+      latestOpinionatedReviews: { nodes: [{ state: "APPROVED", author: { login: "bob" } }] },
+    });
     expect(kinds(node)).toEqual(["ready-to-merge"]);
   });
 
@@ -150,6 +209,9 @@ describe("sinceReview", () => {
 
   it("falls back to dates when the reviewed commit was rewritten", () => {
     const review = { state: "APPROVED" as const, submittedAt: "2026-12-02T00:00:00Z", oid: "gone" };
-    expect(sinceReview({ review, headOid: "b", commits })).toEqual({ kind: "rewritten", newCommits: 1 });
+    expect(sinceReview({ review, headOid: "b", commits })).toEqual({
+      kind: "rewritten",
+      newCommits: 1,
+    });
   });
 });

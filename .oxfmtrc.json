@@ -1,0 +1,15 @@
+{
+  "$schema": "./node_modules/oxfmt/configuration_schema.json",
+  "printWidth": 100,
+  "sortPackageJson": false,
+  "ignorePatterns": [
+    "dist/**",
+    "dist-electron/**",
+    "release/**",
+    "playwright-report/**",
+    "test-results/**",
+    "pnpm-lock.yaml",
+    ".agents/**",
+    ".cursor/**"
+  ]
+}
