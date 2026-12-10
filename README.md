@@ -11,7 +11,7 @@
   <a href="#prerequisites">Get started</a> ·
   <a href="#ai-pr-reviews">AI reviews</a> ·
   <a href="CONTRIBUTING.md">Contribute</a> ·
-  <a href="LICENSE">MIT licence</a>
+  <a href="LICENSE">AGPL-3.0 licence</a>
 </p>
 
 ## Prerequisites
@@ -93,4 +93,6 @@ See the [contribution guide](CONTRIBUTING.md), [code of conduct](CODE_OF_CONDUCT
 
 ## Licence
 
-Margin is released under the [MIT Licence](LICENSE).
+Copyright © 2026 Adam Spice.
+
+Margin is licensed under the [GNU Affero General Public Licence, version 3 only](LICENSE) (`AGPL-3.0-only`).

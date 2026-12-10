@@ -1,0 +1,70 @@
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  checks:
+    uses: ./.github/workflows/ci.yml
+
+  package:
+    needs: checks
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 12.16.1
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - name: Verify release version
+        run: node -e 'if (process.env.GITHUB_REF_NAME !== "v" + require("./package.json").version) throw new Error("Tag must match package.json version")'
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm package
+      - name: Verify and archive the app
+        run: |
+          codesign --verify --deep --strict release/mac-arm64/Margin.app
+          ditto -c -k --sequesterRsrc --keepParent release/mac-arm64/Margin.app release/Margin-mac-arm64.zip
+          cd release
+          shasum -a 256 Margin-mac-arm64.zip > SHA256SUMS.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: margin-mac-arm64
+          path: |
+            release/Margin-mac-arm64.zip
+            release/SHA256SUMS.txt
+          if-no-files-found: error
+
+  draft:
+    needs: package
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: margin-mac-arm64
+      - name: Create or update the draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          if gh release view "$GITHUB_REF_NAME" --json isDraft --jq '.isDraft' > release-status.txt; then
+            if [ "$(cat release-status.txt)" != true ]; then
+              echo "This tag already has a published release."
+              exit 1
+            fi
+            gh release upload "$GITHUB_REF_NAME" --clobber Margin-mac-arm64.zip SHA256SUMS.txt
+          else
+            gh release create "$GITHUB_REF_NAME" --verify-tag --draft --generate-notes Margin-mac-arm64.zip SHA256SUMS.txt
+          fi

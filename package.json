@@ -2,17 +2,18 @@
   "name": "pr-monitor",
   "private": true,
   "version": "0.1.0",
-  "license": "MIT",
+  "license": "AGPL-3.0-only",
   "type": "module",
   "main": "dist-electron/main.cjs",
   "scripts": {
     "dev": "concurrently -k -n server,web -c blue,magenta \"tsx watch server/index.ts\" \"vite\"",
-    "build": "vite build && tsx scripts/build-electron.ts",
+    "build": "vite build && node --import tsx scripts/build-electron.ts",
     "start": "vite build && NODE_ENV=production tsx server/index.ts",
     "electron:dev": "tsx scripts/build-electron.ts && concurrently -k -n web,electron -c magenta,cyan \"vite\" \"tsx scripts/launch-electron-dev.ts\"",
     "electron:start": "pnpm build && electron .",
     "package": "pnpm build && electron-builder --mac --dir && codesign --force --deep --sign - release/mac-arm64/Margin.app",
-    "test": "vitest run",
+    "test": "vitest run server src",
+    "test:visual": "playwright test",
     "typecheck": "tsc --noEmit"
   },
   "build": {
@@ -46,6 +47,7 @@
     "zod": "^3.24.1"
   },
   "devDependencies": {
+    "@playwright/test": "1.61.1",
     "@tailwindcss/vite": "^4.3.5",
     "@types/node": "^22.10.2",
     "@types/react": "^19.0.2",
