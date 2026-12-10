@@ -1,0 +1,93 @@
+import { serve } from "@hono/node-server";
+import { serveStatic } from "@hono/node-server/serve-static";
+import { exec } from "node:child_process";
+import { Hono } from "hono";
+import { z } from "zod";
+import { getAiCapabilities, runAiReview } from "./ai.ts";
+import { clearDashboardCache, getDashboard, toApiError } from "./dashboard.ts";
+import { clearAuthCache, getAuthStatus, launchGhLogin } from "./github.ts";
+import { submitPullRequestReview } from "./githubReview.ts";
+
+const port = Number(process.env.PORT ?? 4317);
+const isProduction = process.env.NODE_ENV === "production";
+
+const app = new Hono();
+
+app.get("/api/dashboard", async (c) => {
+  try {
+    return c.json(await getDashboard(c.req.query("force") === "1"));
+  } catch (error) {
+    const apiError = toApiError(error);
+    console.error(`[dashboard] ${apiError.kind}: ${apiError.message}`);
+    return c.json({ error: apiError }, apiError.kind === "auth" ? 401 : 502);
+  }
+});
+
+app.get("/api/auth/status", async (c) => c.json(await getAuthStatus()));
+
+app.post("/api/auth/login", async (c) => {
+  await launchGhLogin();
+  clearDashboardCache();
+  return c.json({ ok: true });
+});
+
+app.post("/api/auth/reset", (c) => {
+  clearAuthCache();
+  clearDashboardCache();
+  return c.json({ ok: true });
+});
+
+const aiReviewRequestSchema = z.object({
+  repo: z.string(),
+  number: z.number(),
+  provider: z.enum(["claude", "codex"]),
+  model: z.string(),
+  skill: z.union([
+    z.object({ kind: z.literal("builtin") }),
+    z.object({ kind: z.literal("file"), path: z.string(), name: z.string() }),
+  ]),
+  reposRoot: z.string(),
+});
+
+const submitReviewRequestSchema = z.object({
+  repo: z.string(),
+  number: z.number(),
+  commitId: z.string(),
+  event: z.enum(["APPROVE", "REQUEST_CHANGES", "COMMENT"]),
+  body: z.string(),
+  comments: z.array(
+    z.object({
+      path: z.string(),
+      line: z.number().nullable(),
+      side: z.enum(["RIGHT", "LEFT"]),
+      title: z.string(),
+      body: z.string(),
+      diffValid: z.boolean(),
+    }),
+  ),
+});
+
+app.get("/api/ai/capabilities", async (c) => c.json(await getAiCapabilities()));
+
+app.post("/api/ai/review", async (c) => {
+  const parsed = aiReviewRequestSchema.safeParse(await c.req.json().catch(() => null));
+  if (!parsed.success) return c.json({ ok: false, error: "Invalid review request payload." }, 400);
+  return c.json(await runAiReview(parsed.data));
+});
+
+app.post("/api/review/submit", async (c) => {
+  const parsed = submitReviewRequestSchema.safeParse(await c.req.json().catch(() => null));
+  if (!parsed.success) return c.json({ ok: false, error: "Invalid submit review payload." }, 400);
+  return c.json(await submitPullRequestReview(parsed.data));
+});
+
+if (isProduction) {
+  app.use("/*", serveStatic({ root: "./dist" }));
+  app.get("*", serveStatic({ path: "./dist/index.html" }));
+}
+
+serve({ fetch: app.fetch, port }, () => {
+  const url = isProduction ? `http://localhost:${port}` : "http://localhost:5173";
+  console.log(`Margin running at ${url}`);
+  if (isProduction && process.env.NO_OPEN !== "1") exec(`open ${url}`);
+});

@@ -1,0 +1,279 @@
+import { execFile } from "node:child_process";
+import os from "node:os";
+import path from "node:path";
+import { promisify } from "node:util";
+import { z } from "zod";
+import type { AuthStatus } from "../shared/types.ts";
+
+const execFileAsync = promisify(execFile);
+
+export class GitHubAuthError extends Error {}
+export class GitHubApiError extends Error {}
+
+let cachedToken: string | null = null;
+
+// Packaged macOS GUI apps don't inherit Homebrew's or ~/.local/bin PATH from the shell.
+const extraBinDirs = [path.join(os.homedir(), ".local/bin"), "/opt/homebrew/bin", "/usr/local/bin", "/usr/bin"];
+
+const pathWithBrew = () => {
+  const current = process.env.PATH ?? "";
+  const parts = current.split(":").filter(Boolean);
+  for (const dir of extraBinDirs) {
+    if (!parts.includes(dir)) parts.push(dir);
+  }
+  return parts.join(":");
+};
+
+export const envWithCliPaths = () => ({ ...process.env, PATH: pathWithBrew() });
+
+// Borrow the gh CLI's login so there is no token to create or store.
+export const getToken = async () => {
+  if (cachedToken) return cachedToken;
+  try {
+    const { stdout } = await execFileAsync("gh", ["auth", "token"], { env: envWithCliPaths() });
+    const token = stdout.trim();
+    if (token) {
+      cachedToken = token;
+      return token;
+    }
+  } catch {
+    // fall through to the auth error below
+  }
+  throw new GitHubAuthError("Could not get a token from the GitHub CLI. Run `gh auth login`, then refresh.");
+};
+
+const graphqlResponse = z.object({
+  data: z.unknown().optional(),
+  errors: z.array(z.object({ message: z.string() })).optional(),
+});
+
+const graphql = async (args: { query: string; variables?: Record<string, unknown>; retried?: boolean }): Promise<unknown> => {
+  const token = await getToken();
+  const res = await fetch("https://api.github.com/graphql", {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${token}`,
+      "Content-Type": "application/json",
+      "User-Agent": "pr-monitor",
+    },
+    body: JSON.stringify({ query: args.query, variables: args.variables ?? {} }),
+  });
+
+  // gh may have refreshed or rotated its token since we cached it.
+  if (res.status === 401 && !args.retried) {
+    cachedToken = null;
+    return graphql({ ...args, retried: true });
+  }
+  if (res.status === 401) throw new GitHubAuthError("GitHub rejected the gh CLI token. Run `gh auth login` again.");
+  // GitHub GraphQL occasionally returns transient 502/503/504 on large search queries.
+  if ((res.status === 502 || res.status === 503 || res.status === 504) && !args.retried) {
+    return graphql({ ...args, retried: true });
+  }
+  if (!res.ok) throw new GitHubApiError(`GitHub returned ${res.status} ${res.statusText}`);
+
+  const body = graphqlResponse.parse(await res.json());
+  if (body.errors?.length) throw new GitHubApiError(body.errors.map((e) => e.message).join("; "));
+  return body.data;
+};
+
+const actor = z.object({ login: z.string(), avatarUrl: z.string().optional() }).nullable();
+
+const reviewState = z.enum(["APPROVED", "CHANGES_REQUESTED", "COMMENTED", "DISMISSED", "PENDING"]);
+
+const commentNode = z.object({
+  id: z.string(),
+  url: z.string(),
+  body: z.string(),
+  createdAt: z.string(),
+  author: actor,
+});
+
+const threadNode = z.object({
+  id: z.string(),
+  isResolved: z.boolean(),
+  isOutdated: z.boolean(),
+  path: z.string(),
+  line: z.number().nullable(),
+  comments: z.object({ totalCount: z.number(), nodes: z.array(commentNode) }),
+});
+
+const requestedReviewer = z
+  .union([
+    z.object({ __typename: z.literal("User"), login: z.string() }),
+    z.object({ __typename: z.literal("Team"), name: z.string() }),
+    z.object({ __typename: z.string() }),
+  ])
+  .nullable();
+
+export const prNode = z.object({
+  id: z.string(),
+  number: z.number(),
+  title: z.string(),
+  url: z.string(),
+  isDraft: z.boolean(),
+  createdAt: z.string(),
+  updatedAt: z.string(),
+  additions: z.number(),
+  deletions: z.number(),
+  headRefOid: z.string(),
+  mergeable: z.enum(["MERGEABLE", "CONFLICTING", "UNKNOWN"]),
+  author: z.object({ login: z.string(), avatarUrl: z.string() }).nullable(),
+  repository: z.object({ nameWithOwner: z.string() }),
+  commits: z.object({
+    totalCount: z.number(),
+    nodes: z.array(
+      z.object({
+        commit: z.object({
+          oid: z.string(),
+          committedDate: z.string(),
+          statusCheckRollup: z.object({ state: z.string() }).nullable(),
+        }),
+      }),
+    ),
+  }),
+  reviewRequests: z.object({ nodes: z.array(z.object({ requestedReviewer })) }),
+  latestOpinionatedReviews: z.object({ nodes: z.array(z.object({ state: reviewState, author: actor })) }),
+  latestReviews: z.object({ nodes: z.array(z.object({ state: reviewState, author: actor })) }),
+  myReviews: z.object({
+    nodes: z.array(
+      z.object({ state: reviewState, submittedAt: z.string().nullable(), commit: z.object({ oid: z.string() }).nullable() }),
+    ),
+  }),
+  reviewThreads: z.object({ totalCount: z.number(), nodes: z.array(threadNode) }),
+});
+
+export type PrNode = z.infer<typeof prNode>;
+
+// Search returns a union; anything that isn't a PullRequest comes back as {}.
+const searchResult = z.object({
+  issueCount: z.number(),
+  nodes: z.array(z.unknown()).transform((nodes) =>
+    nodes.flatMap((n) => {
+      const parsed = prNode.safeParse(n);
+      return parsed.success ? [parsed.data] : [];
+    }),
+  ),
+});
+
+const dashboardData = z.object({
+  viewer: z.object({ login: z.string(), avatarUrl: z.string() }),
+  rateLimit: z.object({ remaining: z.number(), resetAt: z.string() }),
+  requested: searchResult,
+  reviewed: searchResult,
+  mine: searchResult,
+});
+
+export type DashboardData = z.infer<typeof dashboardData>;
+
+const viewerData = z.object({ viewer: z.object({ login: z.string() }) });
+
+// Sizes are tuned to stay well under GitHub's 500k node limit per query.
+const dashboardQuery = /* GraphQL */ `
+  query Dashboard($login: String!, $requestedQ: String!, $reviewedQ: String!, $mineQ: String!) {
+    viewer { login avatarUrl }
+    rateLimit { remaining resetAt }
+    requested: search(query: $requestedQ, type: ISSUE, first: 50) { issueCount nodes { ...Pr } }
+    reviewed: search(query: $reviewedQ, type: ISSUE, first: 50) { issueCount nodes { ...Pr } }
+    mine: search(query: $mineQ, type: ISSUE, first: 50) { issueCount nodes { ...Pr } }
+  }
+
+  fragment Pr on PullRequest {
+    id number title url isDraft createdAt updatedAt additions deletions headRefOid mergeable
+    author { login avatarUrl }
+    repository { nameWithOwner }
+    commits(last: 40) {
+      totalCount
+      nodes { commit { oid committedDate statusCheckRollup { state } } }
+    }
+    reviewRequests(first: 20) {
+      nodes {
+        requestedReviewer {
+          __typename
+          ... on User { login }
+          ... on Team { name }
+        }
+      }
+    }
+    latestOpinionatedReviews(first: 20) { nodes { state author { login } } }
+    latestReviews(first: 20) { nodes { state author { login } } }
+    myReviews: reviews(author: $login, last: 1, states: [APPROVED, CHANGES_REQUESTED, COMMENTED, DISMISSED]) {
+      nodes { state submittedAt commit { oid } }
+    }
+    reviewThreads(first: 50) {
+      totalCount
+      nodes {
+        id isResolved isOutdated path line
+        comments(last: 20) { totalCount nodes { id url body createdAt author { login } } }
+      }
+    }
+  }
+`;
+
+let cachedLogin: string | null = null;
+
+const getLogin = async () => {
+  if (cachedLogin) return cachedLogin;
+  const data = viewerData.parse(await graphql({ query: "query { viewer { login } }" }));
+  cachedLogin = data.viewer.login;
+  return cachedLogin;
+};
+
+const loginPattern = /Logged in to (\S+) account (\S+)/;
+const scopesPattern = /Token scopes:\s*(.+)/;
+
+export const clearAuthCache = () => {
+  cachedToken = null;
+  cachedLogin = null;
+};
+
+export const getAuthStatus = async (): Promise<AuthStatus> => {
+  try {
+    const { stdout, stderr } = await execFileAsync("gh", ["auth", "status"], {
+      env: { ...process.env, PATH: pathWithBrew() },
+    });
+    const output = `${stdout}\n${stderr}`;
+    const loginMatch = loginPattern.exec(output);
+    const scopesMatch = scopesPattern.exec(output);
+    const scopes = scopesMatch?.[1]
+      ? scopesMatch[1].split(",").map((s) => s.replace(/['"\s]/g, "")).filter(Boolean)
+      : [];
+    return {
+      kind: "signed-in",
+      host: loginMatch?.[1] ?? "github.com",
+      login: loginMatch?.[2] ?? (await getLogin()),
+      scopes,
+    };
+  } catch (error) {
+    if (error && typeof error === "object" && "code" in error && error.code === "ENOENT") {
+      return { kind: "missing-cli", message: "GitHub CLI (`gh`) was not found. Install it with `brew install gh`." };
+    }
+    return { kind: "signed-out", message: "Not signed in to GitHub CLI. Sign in to connect your account." };
+  }
+};
+
+export const launchGhLogin = async () => {
+  clearAuthCache();
+  if (process.platform === "darwin") {
+    await execFileAsync("osascript", [
+      "-e",
+      'tell application "Terminal" to do script "gh auth login --web"',
+      "-e",
+      'tell application "Terminal" to activate',
+    ]);
+  }
+};
+
+export const fetchDashboardData = async () => {
+  const login = await getLogin();
+  const base = "is:pr is:open archived:false";
+  const data = await graphql({
+    query: dashboardQuery,
+    variables: {
+      login,
+      requestedQ: `${base} review-requested:@me`,
+      reviewedQ: `${base} reviewed-by:@me -author:@me`,
+      mineQ: `${base} author:@me`,
+    },
+  });
+  return dashboardData.parse(data);
+};

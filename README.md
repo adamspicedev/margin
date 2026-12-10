@@ -1,0 +1,84 @@
+# Margin
+
+A desktop dashboard for the GitHub pull requests that need you: reviews requested, re-reviews, replies to your comments, and the state of your own PRs.
+
+## Prerequisites
+
+- macOS for the desktop packaging workflow. The current package command targets Apple Silicon.
+- Node.js and pnpm. The development commands were verified with Node.js 22 and pnpm 12.
+- GitHub CLI (`gh`), signed in with an account that can access the pull requests you want to follow.
+- A local, authenticated Codex or Claude Code CLI if you want AI-assisted reviews.
+
+## Run it
+
+From the repository root:
+
+```sh
+pnpm install
+gh auth login     # if you are not already signed in
+pnpm electron:dev    # desktop app with live reload
+pnpm electron:start  # builds and opens the Electron desktop app
+pnpm package         # builds a macOS .app bundle in release/mac-arm64/
+```
+
+Web mode is still available too:
+
+```sh
+pnpm dev     # http://localhost:5173, reloads as you edit
+pnpm start   # builds once, serves on http://localhost:4317 and opens it on macOS
+```
+
+Margin obtains its GitHub token from your GitHub CLI session. Keep web mode on a trusted machine and network. The web API uses that session and has no separate sign-in.
+
+## What goes where
+
+| Section | Means |
+| --- | --- |
+| Waiting on you | You've been asked to review (directly or through a team), asked to re-review, or someone replied in a thread you're part of |
+| Changed since you reviewed | New commits after your last review, but nobody has asked you back yet |
+| Your pull requests | Changes requested, unanswered comments, failing checks, merge conflicts, ready to merge, and who you're still waiting on |
+| Reviewed, nothing new | You reviewed it and nothing has changed since |
+| Muted | PRs you muted. Any new activity on a PR unmutes it |
+
+For PRs you’ve reviewed, the commit strip has one tick per recent commit. Blue ticks show commits made after your last review, and the caret marks the last commit you reviewed.
+
+## Desktop alerts & Settings
+
+Open **Settings** (`⌘,` or the Settings button) to check your `gh` CLI login, turn on desktop notifications, choose a polling interval, and configure AI reviews.
+
+## AI PR reviews
+
+Click **AI review** on any pull request row to review it directly inside Margin:
+
+- Uses your local **Codex** or **Claude Code** CLI in read-only mode (no separate API keys).
+- Automatically checks your **Local repositories folder** (default `~/Projects`) for a matching git checkout so the AI can inspect surrounding code for context, or falls back to the GitHub PR diff alone.
+- Pick **Built-in (model default)** or choose any `SKILL.md` discovered in `~/.agents/skills`, `~/.claude/skills`, `~/.codex/skills`, or browse for any `.md` skill file.
+- Click **Add to review** on the comments you want to keep (edit wording inline if needed), pick **Comment**, **Approve**, or **Request changes**, and click **Submit review to GitHub**.
+
+## Limits
+
+- Each search returns up to 50 PRs. The dashboard shows how many PRs were loaded if more matched.
+- Threads read the last 20 comments and the first 50 threads per PR.
+- Dashboard refreshes count towards your GitHub GraphQL rate limit. Margin caches dashboard results for 15 seconds.
+
+## Development
+
+```sh
+pnpm typecheck
+pnpm test
+pnpm build
+```
+
+| Path | What lives there |
+| --- | --- |
+| `src/` | React dashboard, review interface, notifications and settings |
+| `electron/` | Desktop window, preload bridge and native integrations |
+| `server/` | GitHub queries, dashboard classification, AI reviews and the local web API |
+| `shared/` | Types used by the renderer and backend |
+| `scripts/inspect.ts` | Terminal view of PR classification, run with `pnpm exec tsx scripts/inspect.ts` |
+
+See the [contribution guide](CONTRIBUTING.md), [code of conduct](CODE_OF_CONDUCT.md) and [security policy](SECURITY.md).
+
+## Licence
+
+Margin is released under the [MIT Licence](LICENSE).

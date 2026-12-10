@@ -1,0 +1,41 @@
+import type {
+  AiCapabilities,
+  AiReviewRequest,
+  AiReviewResult,
+  ApiError,
+  AuthStatus,
+  Dashboard,
+  SubmitReviewRequest,
+  SubmitReviewResult,
+} from "./types.ts";
+
+export type DashboardResult =
+  | { ok: true; data: Dashboard }
+  | { ok: false; error: ApiError };
+
+export interface NotifyPayload {
+  title: string;
+  body: string;
+  url: string | null;
+}
+
+export type NotifyResult = { ok: true } | { ok: false; error: string };
+
+export interface DesktopBridge {
+  readonly isDesktop: true;
+  readonly platform: string;
+  fetchDashboard: (force: boolean) => Promise<DashboardResult>;
+  getAuthStatus: () => Promise<AuthStatus>;
+  launchGhLogin: () => Promise<void>;
+  resetAuthCache: () => Promise<void>;
+  getAiCapabilities: () => Promise<AiCapabilities>;
+  runAiReview: (req: AiReviewRequest) => Promise<AiReviewResult>;
+  submitReview: (req: SubmitReviewRequest) => Promise<SubmitReviewResult>;
+  pickFile: (args?: { title?: string; extensions?: string[] }) => Promise<string | null>;
+  pickDirectory: (args?: { title?: string }) => Promise<string | null>;
+  notify: (payload: NotifyPayload) => Promise<NotifyResult>;
+  openNotificationSettings: () => Promise<void>;
+  setBadge: (count: number) => void;
+  onOpenSettings: (handler: () => void) => () => void;
+  onRefresh: (handler: () => void) => () => void;
+}

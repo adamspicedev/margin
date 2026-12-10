@@ -1,0 +1,304 @@
+import { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, Notification, shell } from "electron";
+import type { MenuItemConstructorOptions } from "electron";
+import { execFile } from "node:child_process";
+import path from "node:path";
+import { promisify } from "node:util";
+import { getAiCapabilities, runAiReview } from "../server/ai.ts";
+import { clearDashboardCache, getDashboard, toApiError } from "../server/dashboard.ts";
+import { clearAuthCache, getAuthStatus, launchGhLogin } from "../server/github.ts";
+import { submitPullRequestReview } from "../server/githubReview.ts";
+import type { DashboardResult, NotifyPayload, NotifyResult } from "../shared/desktop.ts";
+import type { AiReviewRequest, SubmitReviewRequest } from "../shared/types.ts";
+
+const execFileAsync = promisify(execFile);
+
+const devServerUrl = process.env.VITE_DEV_SERVER_URL;
+const isMac = process.platform === "darwin";
+const iconPath = path.join(__dirname, "../build/icon.png");
+
+let mainWindow: BrowserWindow | null = null;
+let isQuitting = false;
+
+const isExternalHttpUrl = (raw: string) => {
+  try {
+    const parsed = new URL(raw);
+    return parsed.protocol === "https:" || parsed.protocol === "http:";
+  } catch {
+    return false;
+  }
+};
+
+const showWindow = () => {
+  if (!mainWindow) return;
+  if (mainWindow.isMinimized()) mainWindow.restore();
+  mainWindow.show();
+  mainWindow.focus();
+};
+
+const sendToRenderer = (channel: string) => {
+  showWindow();
+  mainWindow?.webContents.send(channel);
+};
+
+const buildMenu = () => {
+  const template: MenuItemConstructorOptions[] = [
+    ...(isMac
+      ? [
+          {
+            label: "Margin",
+            submenu: [
+              { role: "about", label: "About Margin" },
+              { type: "separator" },
+              {
+                label: "Settings…",
+                accelerator: "CmdOrCtrl+,",
+                click: () => sendToRenderer("menu:open-settings"),
+              },
+              { type: "separator" },
+              { role: "services" },
+              { type: "separator" },
+              { role: "hide", label: "Hide Margin" },
+              { role: "hideOthers" },
+              { role: "unhide" },
+              { type: "separator" },
+              { role: "quit", label: "Quit Margin" },
+            ] satisfies MenuItemConstructorOptions[],
+          } satisfies MenuItemConstructorOptions,
+        ]
+      : []),
+    {
+      label: "Edit",
+      submenu: [
+        { role: "undo" },
+        { role: "redo" },
+        { type: "separator" },
+        { role: "cut" },
+        { role: "copy" },
+        { role: "paste" },
+        { role: "selectAll" },
+      ],
+    },
+    {
+      label: "View",
+      submenu: [
+        {
+          label: "Refresh Pull Requests",
+          accelerator: "CmdOrCtrl+R",
+          click: () => sendToRenderer("menu:refresh"),
+        },
+        { type: "separator" },
+        { role: "resetZoom" },
+        { role: "zoomIn" },
+        { role: "zoomOut" },
+        { type: "separator" },
+        { role: "togglefullscreen" },
+        { type: "separator" },
+        { role: "toggleDevTools" },
+      ],
+    },
+    {
+      label: "Window",
+      submenu: isMac
+        ? [{ role: "minimize" }, { role: "zoom" }, { type: "separator" }, { role: "front" }, { role: "close" }]
+        : [{ role: "minimize" }, { role: "close" }],
+    },
+  ];
+  Menu.setApplicationMenu(Menu.buildFromTemplate(template));
+};
+
+const createWindow = () => {
+  const win = new BrowserWindow({
+    width: 1280,
+    height: 860,
+    minWidth: 780,
+    minHeight: 540,
+    title: "Margin",
+    icon: iconPath,
+    backgroundColor: "#e9eef2",
+    titleBarStyle: isMac ? "hiddenInset" : "default",
+    trafficLightPosition: isMac ? { x: 16, y: 12 } : undefined,
+    webPreferences: {
+      preload: path.join(__dirname, "preload.cjs"),
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: true,
+    },
+  });
+
+  // Open GitHub PRs and threads in the default system browser, never inside Electron.
+  win.webContents.setWindowOpenHandler(({ url }) => {
+    if (isExternalHttpUrl(url)) void shell.openExternal(url);
+    return { action: "deny" };
+  });
+
+  win.webContents.on("will-navigate", (event, url) => {
+    const isDevNav = devServerUrl ? url.startsWith(devServerUrl) : false;
+    if (!isDevNav && isExternalHttpUrl(url)) {
+      event.preventDefault();
+      void shell.openExternal(url);
+    }
+  });
+
+  // On macOS, keep polling and firing desktop alerts when the window is closed.
+  win.on("close", (event) => {
+    if (isMac && !isQuitting) {
+      event.preventDefault();
+      win.hide();
+    }
+  });
+
+  win.on("closed", () => {
+    mainWindow = null;
+  });
+
+  if (devServerUrl) {
+    void win.loadURL(devServerUrl);
+  } else {
+    void win.loadFile(path.join(__dirname, "../dist/index.html"));
+  }
+
+  mainWindow = win;
+};
+
+ipcMain.handle("dashboard:fetch", async (_event, force: boolean): Promise<DashboardResult> => {
+  try {
+    return { ok: true, data: await getDashboard(Boolean(force)) };
+  } catch (error) {
+    const apiError = toApiError(error);
+    console.error(`[dashboard] ${apiError.kind}: ${apiError.message}`);
+    return { ok: false, error: apiError };
+  }
+});
+
+ipcMain.handle("auth:status", () => getAuthStatus());
+
+ipcMain.handle("auth:login", async () => {
+  await launchGhLogin();
+  clearDashboardCache();
+});
+
+ipcMain.handle("auth:reset", () => {
+  clearAuthCache();
+  clearDashboardCache();
+});
+
+ipcMain.handle("ai:capabilities", () => getAiCapabilities());
+
+ipcMain.handle("ai:review", (_event, req: AiReviewRequest) => runAiReview(req));
+
+ipcMain.handle("review:submit", (_event, req: SubmitReviewRequest) => submitPullRequestReview(req));
+
+ipcMain.handle("dialog:pick-file", async (_event, args?: { title?: string; extensions?: string[] }) => {
+  const options: Electron.OpenDialogOptions = {
+    title: args?.title ?? "Choose file",
+    properties: ["openFile"],
+    filters: args?.extensions?.length ? [{ name: "Markdown", extensions: args.extensions }] : undefined,
+  };
+  const result = mainWindow ? await dialog.showOpenDialog(mainWindow, options) : await dialog.showOpenDialog(options);
+  return result.canceled ? null : (result.filePaths[0] ?? null);
+});
+
+ipcMain.handle("dialog:pick-dir", async (_event, args?: { title?: string }) => {
+  const options: Electron.OpenDialogOptions = {
+    title: args?.title ?? "Choose folder",
+    properties: ["openDirectory"],
+  };
+  const result = mainWindow ? await dialog.showOpenDialog(mainWindow, options) : await dialog.showOpenDialog(options);
+  return result.canceled ? null : (result.filePaths[0] ?? null);
+});
+
+const sendOsascriptNotification = async (payload: NotifyPayload): Promise<NotifyResult> => {
+  try {
+    await execFileAsync("osascript", [
+      "-e",
+      "on run argv",
+      "-e",
+      "display notification (item 2 of argv) with title (item 1 of argv)",
+      "-e",
+      "end run",
+      "--",
+      payload.title,
+      payload.body,
+    ]);
+    return { ok: true };
+  } catch (error) {
+    return { ok: false, error: error instanceof Error ? error.message : String(error) };
+  }
+};
+
+ipcMain.handle("notify:show", async (_event, payload: NotifyPayload): Promise<NotifyResult> => {
+  if (!Notification.isSupported()) {
+    return isMac ? sendOsascriptNotification(payload) : { ok: false, error: "Notifications are not supported on this system." };
+  }
+  return new Promise<NotifyResult>((resolve) => {
+    let settled = false;
+    const finish = (result: NotifyResult) => {
+      if (settled) return;
+      settled = true;
+      resolve(result);
+    };
+
+    const notification = new Notification({ title: payload.title, body: payload.body });
+    notification.on("show", () => finish({ ok: true }));
+    notification.on("failed", (_e, err) => {
+      console.error(`[notify] Electron notification failed: ${err}`);
+      if (isMac) {
+        void sendOsascriptNotification(payload).then(finish);
+      } else {
+        finish({ ok: false, error: err || "Notification failed." });
+      }
+    });
+    notification.on("click", () => {
+      if (payload.url && isExternalHttpUrl(payload.url)) {
+        void shell.openExternal(payload.url);
+      } else {
+        showWindow();
+      }
+    });
+    notification.show();
+    // macOS doesn't always emit "show" synchronously when Focus/DND is active.
+    setTimeout(() => finish({ ok: true }), 1200);
+  });
+});
+
+ipcMain.handle("notify:open-settings", async () => {
+  if (isMac) {
+    await shell.openExternal("x-apple.systempreferences:com.apple.Notifications-Settings.extension");
+  }
+});
+
+ipcMain.on("badge:set", (_event, count: number) => {
+  const safeCount = Number.isFinite(count) && count > 0 ? Math.floor(count) : 0;
+  if (isMac && app.dock) {
+    app.dock.setBadge(safeCount > 0 ? String(safeCount) : "");
+  } else {
+    app.setBadgeCount(safeCount);
+  }
+});
+
+app.setName("Margin");
+
+app.on("before-quit", () => {
+  isQuitting = true;
+});
+
+app.on("activate", () => {
+  if (mainWindow) {
+    showWindow();
+  } else {
+    createWindow();
+  }
+});
+
+app.on("window-all-closed", () => {
+  if (!isMac) app.quit();
+});
+
+void app.whenReady().then(() => {
+  if (isMac && app.dock) {
+    const icon = nativeImage.createFromPath(iconPath);
+    if (!icon.isEmpty()) app.dock.setIcon(icon);
+  }
+  buildMenu();
+  createWindow();
+});
