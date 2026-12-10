@@ -28,9 +28,10 @@ jobs:
           node-version: 22
           cache: pnpm
       - name: Verify release version
-        run: node -e 'if (process.env.GITHUB_REF_NAME !== "v" + require("./package.json").version) throw new Error("Tag must match package.json version")'
-      - run: pnpm install --frozen-lockfile
-      - name: Sign and notarize the app
+        run: |
+          node -e 'if (process.env.GITHUB_REF_NAME !== "v" + require("./package.json").version) throw new Error("Tag must match package.json version")'
+          echo "DMG_PATH=release/Margin-$(node -p 'require("./package.json").version')-mac-arm64.dmg" >> "$GITHUB_ENV"
+      - name: Validate release credentials
         env:
           CSC_LINK: ${{ secrets.CSC_LINK }}
           CSC_KEY_PASSWORD: ${{ secrets.CSC_KEY_PASSWORD }}
@@ -44,20 +45,49 @@ jobs:
               exit 1
             fi
           done
-          pnpm package
-      - name: Verify and archive the app
+          if ! xcrun notarytool history \
+            --apple-id "$APPLE_ID" \
+            --password "$APPLE_APP_SPECIFIC_PASSWORD" \
+            --team-id "$APPLE_TEAM_ID" \
+            --output-format json > /dev/null; then
+            echo "::error::Apple notarisation authentication failed. Run pnpm setup:notarization locally to validate and replace the three APPLE_* secrets."
+            exit 1
+          fi
+      - run: pnpm install --frozen-lockfile
+      - name: Sign and notarize the app and build the signed DMG
+        env:
+          CSC_LINK: ${{ secrets.CSC_LINK }}
+          CSC_KEY_PASSWORD: ${{ secrets.CSC_KEY_PASSWORD }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
         run: |
-          codesign --verify --deep --strict release/mac-arm64/Margin.app
-          codesign --display --verbose=4 release/mac-arm64/Margin.app 2>&1 | grep -F 'Authority=Developer ID Application:'
-          xcrun stapler validate release/mac-arm64/Margin.app
-          spctl --assess --type execute --verbose=2 release/mac-arm64/Margin.app
+          pnpm package
+      - name: Notarize and staple the completed DMG
+        env:
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          test -s "$DMG_PATH"
+          xcrun notarytool submit "$DMG_PATH" \
+            --apple-id "$APPLE_ID" \
+            --password "$APPLE_APP_SPECIFIC_PASSWORD" \
+            --team-id "$APPLE_TEAM_ID" \
+            --wait --timeout 30m --output-format json > "$RUNNER_TEMP/dmg-notarization.json"
+          node -e 'const fs = require("node:fs"); const result = JSON.parse(fs.readFileSync(process.argv[1], "utf8")); if (result.status !== "Accepted") throw new Error("DMG notarization failed: " + result.status)' "$RUNNER_TEMP/dmg-notarization.json"
+          xcrun stapler staple "$DMG_PATH"
+      - name: Verify completed installer and archive the app
+        run: |
+          pnpm verify:dmg "$DMG_PATH" --notarized
           ditto -c -k --sequesterRsrc --keepParent release/mac-arm64/Margin.app release/Margin-mac-arm64.zip
           cd release
-          shasum -a 256 Margin-mac-arm64.zip > SHA256SUMS.txt
+          shasum -a 256 "$(basename "$DMG_PATH")" Margin-mac-arm64.zip > SHA256SUMS.txt
       - uses: actions/upload-artifact@v4
         with:
           name: margin-mac-arm64
           path: |
+            release/Margin-*-mac-arm64.dmg
             release/Margin-mac-arm64.zip
             release/SHA256SUMS.txt
           if-no-files-found: error
@@ -76,12 +106,15 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
+          assets=(Margin-*-mac-arm64.dmg Margin-mac-arm64.zip SHA256SUMS.txt)
+          for asset in "${assets[@]}"; do test -s "$asset"; done
+          sha256sum --check SHA256SUMS.txt
           if gh release view "$GITHUB_REF_NAME" --json isDraft --jq '.isDraft' > release-status.txt; then
             if [ "$(cat release-status.txt)" != true ]; then
               echo "This tag already has a published release."
               exit 1
             fi
-            gh release upload "$GITHUB_REF_NAME" --clobber Margin-mac-arm64.zip SHA256SUMS.txt
+            gh release upload "$GITHUB_REF_NAME" --clobber "${assets[@]}"
           else
-            gh release create "$GITHUB_REF_NAME" --verify-tag --draft --generate-notes Margin-mac-arm64.zip SHA256SUMS.txt
+            gh release create "$GITHUB_REF_NAME" --verify-tag --draft --generate-notes "${assets[@]}"
           fi
