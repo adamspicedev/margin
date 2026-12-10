@@ -1,5 +1,7 @@
 # Margin
 
+<img src="build/icon.png" alt="Margin app logo" width="128">
+
 A desktop dashboard for the GitHub pull requests that need you: reviews requested, re-reviews, replies to your comments, and the state of your own PRs.
 
 ## Prerequisites
