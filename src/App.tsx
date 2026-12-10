@@ -91,15 +91,14 @@ const urgency = (item: Item) =>
   );
 
 const byUrgencyThenRecent = (a: Item, b: Item) =>
-  urgency(b) - urgency(a) ||
-  Date.parse(b.pr.updatedAt) - Date.parse(a.pr.updatedAt);
+  urgency(b) - urgency(a) || Date.parse(b.pr.updatedAt) - Date.parse(a.pr.updatedAt);
 
 const matches = (item: Item, query: string) => {
   const q = query.trim().toLowerCase();
   if (!q) return true;
   const { pr } = item;
-  return [pr.title, pr.repo, `#${pr.number}`, pr.author?.login ?? ""].some(
-    (s) => s.toLowerCase().includes(q),
+  return [pr.title, pr.repo, `#${pr.number}`, pr.author?.login ?? ""].some((s) =>
+    s.toLowerCase().includes(q),
   );
 };
 
@@ -130,9 +129,7 @@ const Board = ({
 }: BoardProps) => {
   const [query, setQuery] = useState("");
   const [attentionOnly, setAttentionOnly] = useState(false);
-  const [selectedSection, setSelectedSection] = useState<SectionId | "all">(
-    "all",
-  );
+  const [selectedSection, setSelectedSection] = useState<SectionId | "all">("all");
   const searchInput = useRef<HTMLInputElement>(null);
   // PR id -> updatedAt at the moment it was muted; any later activity unmutes it.
   const [mutes, setMutes] = useStored<Record<string, string>>(
@@ -173,12 +170,8 @@ const Board = ({
       muted: [],
     };
     dashboard.items
-      .filter(
-        (item) => !(hideDrafts && item.pr.isDraft && item.bucket !== "mine"),
-      )
-      .forEach((item) =>
-        groups[isMuted(item) ? "muted" : item.bucket].push(item),
-      );
+      .filter((item) => !(hideDrafts && item.pr.isDraft && item.bucket !== "mine"))
+      .forEach((item) => groups[isMuted(item) ? "muted" : item.bucket].push(item));
     Object.values(groups).forEach((list) => list.sort(byUrgencyThenRecent));
     return groups;
   }, [dashboard.items, hideDrafts, mutes]);
@@ -186,9 +179,7 @@ const Board = ({
   const isFiltering = query.trim().length > 0;
   const visibleSections = sections
     .filter(({ id }) =>
-      attentionOnly
-        ? id === "mine"
-        : selectedSection === "all" || id === selectedSection,
+      attentionOnly ? id === "mine" : selectedSection === "all" || id === selectedSection,
     )
     .map((section) => ({
       ...section,
@@ -197,13 +188,8 @@ const Board = ({
       ),
     }));
   const mineLimit = dashboard.truncated.find(({ search }) => search === "mine");
-  const reviewLimits = dashboard.truncated.filter(
-    ({ search }) => search !== "mine",
-  );
-  const matchingCount = visibleSections.reduce(
-    (count, section) => count + section.items.length,
-    0,
-  );
+  const reviewLimits = dashboard.truncated.filter(({ search }) => search !== "mine");
+  const matchingCount = visibleSections.reduce((count, section) => count + section.items.length, 0);
 
   const waitingCount = grouped.waiting.length;
   useEffect(() => {
@@ -214,17 +200,12 @@ const Board = ({
   const toggleMute = (item: Item) =>
     setMutes((current) => {
       const { [item.pr.id]: existing, ...rest } = current;
-      return existing === item.pr.updatedAt
-        ? rest
-        : { ...rest, [item.pr.id]: item.pr.updatedAt };
+      return existing === item.pr.updatedAt ? rest : { ...rest, [item.pr.id]: item.pr.updatedAt };
     });
 
   const mineAttention = grouped.mine.filter((i) => urgency(i) > 0).length;
 
-  const totalCount = Object.values(grouped).reduce(
-    (total, items) => total + items.length,
-    0,
-  );
+  const totalCount = Object.values(grouped).reduce((total, items) => total + items.length, 0);
   const selectSection = (id: SectionId | "all") => {
     setSelectedSection(id);
     setAttentionOnly(false);
@@ -252,9 +233,7 @@ const Board = ({
             <button
               type="button"
               className="nav-item"
-              aria-current={
-                selectedSection === "all" && !attentionOnly ? "page" : undefined
-              }
+              aria-current={selectedSection === "all" && !attentionOnly ? "page" : undefined}
               onClick={() => selectSection("all")}
             >
               <Icon name="inbox" />
@@ -267,11 +246,7 @@ const Board = ({
                 key={section.id}
                 type="button"
                 className={`nav-item nav-${section.id}`}
-                aria-current={
-                  selectedSection === section.id && !attentionOnly
-                    ? "page"
-                    : undefined
-                }
+                aria-current={selectedSection === section.id && !attentionOnly ? "page" : undefined}
                 onClick={() => selectSection(section.id)}
               >
                 <Icon name={section.icon} />
@@ -281,17 +256,10 @@ const Board = ({
             ))}
           </nav>
           <div className="sidebar-note">
-            <span
-              className={`connection-dot ${error ? "connection-warning" : ""}`}
-            />
+            <span className={`connection-dot ${error ? "connection-warning" : ""}`} />
             <div>
-              <strong>
-                {error ? "Sync needs attention" : "Connected to GitHub"}
-              </strong>
-              <p>
-                {dashboard.rateLimit.remaining.toLocaleString()} API points
-                remaining
-              </p>
+              <strong>{error ? "Sync needs attention" : "Connected to GitHub"}</strong>
+              <p>{dashboard.rateLimit.remaining.toLocaleString()} API points remaining</p>
             </div>
           </div>
         </div>
@@ -308,12 +276,7 @@ const Board = ({
             </span>
           </button>
           <div className="account">
-            <img
-              src={dashboard.viewer.avatarUrl}
-              alt=""
-              width={32}
-              height={32}
-            />
+            <img src={dashboard.viewer.avatarUrl} alt="" width={32} height={32} />
             <div>
               <strong>{dashboard.viewer.login}</strong>
               <span>GitHub account</span>
@@ -332,9 +295,7 @@ const Board = ({
           </div>
           <div className="sync-controls">
             <span className="sync-time" role="status">
-              {refreshing
-                ? "Syncing with GitHub…"
-                : `Updated ${timeAgo(dashboard.fetchedAt)}`}
+              {refreshing ? "Syncing with GitHub…" : `Updated ${timeAgo(dashboard.fetchedAt)}`}
             </span>
             <button
               type="button"
@@ -376,11 +337,7 @@ const Board = ({
               className="summary-item summary-waiting"
               aria-pressed={selectedSection === "waiting" && !attentionOnly}
               onClick={() =>
-                selectSection(
-                  selectedSection === "waiting" && !attentionOnly
-                    ? "all"
-                    : "waiting",
-                )
+                selectSection(selectedSection === "waiting" && !attentionOnly ? "all" : "waiting")
               }
             >
               <span className="summary-icon">
@@ -400,11 +357,7 @@ const Board = ({
               className="summary-item summary-changed"
               aria-pressed={selectedSection === "changed" && !attentionOnly}
               onClick={() =>
-                selectSection(
-                  selectedSection === "changed" && !attentionOnly
-                    ? "all"
-                    : "changed",
-                )
+                selectSection(selectedSection === "changed" && !attentionOnly ? "all" : "changed")
               }
             >
               <span className="summary-icon">
@@ -472,11 +425,7 @@ const Board = ({
                 {isFiltering ? " found" : ""}
               </span>
               {(selectedSection !== "all" || attentionOnly) && (
-                <button
-                  type="button"
-                  className="clear-filter"
-                  onClick={() => selectSection("all")}
-                >
+                <button type="button" className="clear-filter" onClick={() => selectSection("all")}>
                   Show all
                   <Icon name="close" size={13} />
                 </button>
@@ -506,11 +455,7 @@ const Board = ({
                 <span className="empty-icon">
                   <Icon name={isFiltering ? "search" : "check"} size={26} />
                 </span>
-                <h2>
-                  {isFiltering
-                    ? "No matching pull requests"
-                    : "Nothing here needs you"}
-                </h2>
+                <h2>{isFiltering ? "No matching pull requests" : "Nothing here needs you"}</h2>
                 <p>
                   {isFiltering
                     ? "Try a different title, repository, PR number, or author."
@@ -537,19 +482,11 @@ const Board = ({
             {visibleSections.map(({ id, title, items, icon, description }) => {
               if (!items.length) return null;
               return (
-                <section
-                  key={id}
-                  id={id}
-                  className={`pr-section section-${id}`}
-                >
+                <section key={id} id={id} className={`pr-section section-${id}`}>
                   <header className="section-heading">
                     <div>
                       <span className="section-indicator" />
-                      <h2>
-                        {attentionOnly
-                          ? "Your pull requests needing attention"
-                          : title}
-                      </h2>
+                      <h2>{attentionOnly ? "Your pull requests needing attention" : title}</h2>
                       <span className="section-count">{items.length}</span>
                     </div>
                     <Icon name={icon} size={16} />
@@ -559,8 +496,7 @@ const Board = ({
                   )}
                   {id === "mine" && mineLimit && (
                     <p className="mt-0 mb-2 text-xs text-muted">
-                      Loaded {mineLimit.shown} of {mineLimit.total} of your open
-                      pull requests.
+                      Loaded {mineLimit.shown} of {mineLimit.total} of your open pull requests.
                     </p>
                   )}
                   <div className="pr-list">
@@ -572,9 +508,7 @@ const Board = ({
                         muted={isMuted(item)}
                         hasReviewDraft={Boolean(reviewSessions[item.pr.id])}
                         onToggleMute={() => toggleMute(item)}
-                        onOpenReview={(trigger) =>
-                          onOpenReview(item.pr, trigger)
-                        }
+                        onOpenReview={(trigger) => onOpenReview(item.pr, trigger)}
                       />
                     ))}
                   </div>
@@ -602,21 +536,9 @@ const defaultAiConfig: AiReviewConfig = {
 const aiConfigKey = "pr-monitor:ai-config";
 
 export const App = () => {
-  const [intervalMs, setIntervalMs] = useStored(
-    "pr-monitor:interval",
-    120_000,
-    isNumber,
-  );
-  const [hideDrafts, setHideDrafts] = useStored(
-    "pr-monitor:hide-drafts",
-    true,
-    isBoolean,
-  );
-  const [notify, setNotify] = useStored(
-    "pr-monitor:notify",
-    Boolean(window.prMonitor),
-    isBoolean,
-  );
+  const [intervalMs, setIntervalMs] = useStored("pr-monitor:interval", 120_000, isNumber);
+  const [hideDrafts, setHideDrafts] = useStored("pr-monitor:hide-drafts", true, isBoolean);
+  const [notify, setNotify] = useStored("pr-monitor:notify", Boolean(window.prMonitor), isBoolean);
   const [aiConfig, setAiConfig] = useStored<AiReviewConfig>(
     aiConfigKey,
     defaultAiConfig,
@@ -629,9 +551,7 @@ export const App = () => {
     pr: PullRequest;
     trigger: HTMLButtonElement;
   } | null>(null);
-  const [reviewSessions, setReviewSessions] = useState<
-    Record<string, DrawerSession>
-  >({});
+  const [reviewSessions, setReviewSessions] = useState<Record<string, DrawerSession>>({});
   const { state, refresh } = useDashboard(intervalMs);
 
   const loadCapabilities = useCallback(async () => {
@@ -664,10 +584,7 @@ export const App = () => {
   }, [loadCapabilities]);
 
   const updateSession = useCallback(
-    (
-      prId: string,
-      updater: (prev: DrawerSession | null) => DrawerSession | null,
-    ) => {
+    (prId: string, updater: (prev: DrawerSession | null) => DrawerSession | null) => {
       setReviewSessions((current) => {
         const next = updater(current[prId] ?? null);
         if (!next) {
@@ -731,9 +648,7 @@ export const App = () => {
         <div className="grid min-h-[80vh] place-items-center p-6 text-muted">
           <div className="max-w-[440px]">
             <h1 className="m-0 mb-2 font-display text-[2rem] leading-[1.1] font-bold text-ink">
-              {state.error.kind === "auth"
-                ? "Sign in to the GitHub CLI"
-                : "GitHub didn't answer"}
+              {state.error.kind === "auth" ? "Sign in to the GitHub CLI" : "GitHub didn't answer"}
             </h1>
             <p>{state.error.message}</p>
             <div className="mt-2.5 flex flex-wrap items-center gap-x-2.5 gap-y-2">

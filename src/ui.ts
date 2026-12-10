@@ -14,8 +14,7 @@ export const linkBtnClass =
 export const closeBtnClass =
   "flex h-9 w-9 cursor-pointer items-center justify-center rounded-[6px] border-0 bg-transparent text-xl leading-none text-muted hover:bg-paper hover:text-ink disabled:cursor-default disabled:opacity-45";
 
-export const bannerWarnClass =
-  "mt-3 border-l-[3px] border-amber bg-amber-soft px-3 py-2 text-sm";
+export const bannerWarnClass = "mt-3 border-l-[3px] border-amber bg-amber-soft px-3 py-2 text-sm";
 
 export const bannerErrorClass =
   "m-0 border-l-[3px] border-red bg-red/10 px-3 py-2 text-sm text-red";

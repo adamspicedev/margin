@@ -9,9 +9,7 @@ import type {
   SubmitReviewResult,
 } from "./types.ts";
 
-export type DashboardResult =
-  | { ok: true; data: Dashboard }
-  | { ok: false; error: ApiError };
+export type DashboardResult = { ok: true; data: Dashboard } | { ok: false; error: ApiError };
 
 export interface NotifyPayload {
   title: string;

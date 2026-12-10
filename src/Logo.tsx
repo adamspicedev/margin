@@ -23,13 +23,24 @@ export const Logo = () => (
         </radialGradient>
       </defs>
       <rect width="32" height="32" rx="7.5" fill="url(#margin-bg)" />
-      <rect x="0.75" y="0.75" width="30.5" height="30.5" rx="6.8" fill="none" stroke="rgba(255,255,255,0.14)" strokeWidth="1" />
+      <rect
+        x="0.75"
+        y="0.75"
+        width="30.5"
+        height="30.5"
+        rx="6.8"
+        fill="none"
+        stroke="rgba(255,255,255,0.14)"
+        strokeWidth="1"
+      />
       <circle cx="6.6" cy="16" r="2.2" fill="url(#margin-dot)" />
       <rect x="10.4" y="5.5" width="2.5" height="21" rx="1.25" fill="url(#margin-rule)" />
       <rect x="15.4" y="9" width="9.8" height="2.6" rx="1.3" fill="#8C99A6" />
       <rect x="15.4" y="14.7" width="12.2" height="2.6" rx="1.3" fill="#CFEBFD" />
       <rect x="15.4" y="20.4" width="9.8" height="2.6" rx="1.3" fill="#8C99A6" />
     </svg>
-    <span className="font-display text-[18px] leading-none font-bold tracking-[-0.01em] text-ink">Margin</span>
+    <span className="font-display text-[18px] leading-none font-bold tracking-[-0.01em] text-ink">
+      Margin
+    </span>
   </span>
 );

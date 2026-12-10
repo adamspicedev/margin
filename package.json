@@ -11,7 +11,11 @@
     "start": "vite build && NODE_ENV=production tsx server/index.ts",
     "electron:dev": "tsx scripts/build-electron.ts && concurrently -k -n web,electron -c magenta,cyan \"vite\" \"tsx scripts/launch-electron-dev.ts\"",
     "electron:start": "pnpm build && electron .",
-    "package": "pnpm build && electron-builder --mac --dir && codesign --force --deep --sign - release/mac-arm64/Margin.app",
+    "package": "pnpm build && electron-builder --mac --arm64 --dir --publish never",
+    "lint": "oxlint --deny-warnings .",
+    "lint:fix": "oxlint --fix --deny-warnings .",
+    "format": "oxfmt --write .",
+    "format:check": "oxfmt --check .",
     "test": "vitest run server src",
     "test:visual": "playwright test",
     "typecheck": "tsc --noEmit"
@@ -19,6 +23,7 @@
   "build": {
     "appId": "dev.margin.app",
     "productName": "Margin",
+    "forceCodeSigning": true,
     "directories": {
       "output": "release"
     },
@@ -31,7 +36,8 @@
     "mac": {
       "icon": "build/icon.icns",
       "category": "public.app-category.developer-tools",
-      "identity": null,
+      "hardenedRuntime": true,
+      "notarize": true,
       "target": [
         "dir"
       ]
@@ -57,6 +63,9 @@
     "electron": "^45.6.1",
     "electron-builder": "^26.18.0",
     "esbuild": "^0.28.2",
+    "oxfmt": "0.82.0",
+    "oxlint": "1.97.0",
+    "oxlint-tsgolint": "7.0.2009",
     "tailwindcss": "^4.3.5",
     "tsx": "^4.19.2",
     "typescript": "^5.7.2",

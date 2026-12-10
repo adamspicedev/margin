@@ -10,7 +10,7 @@ Before using ui-sdk, follow the [project instructions](AGENTS.md) for locating i
 
 1. Create a branch from `main` once the repository has an initial commit.
 2. Keep the change focused. Update the documentation when commands, settings or user-facing behaviour change.
-3. Run `pnpm typecheck`, `pnpm test`, `pnpm build` and `pnpm test:visual`. Install the browser once with `pnpm exec playwright install chromium`.
+3. Run `pnpm lint`, `pnpm format:check`, `pnpm typecheck`, `pnpm test`, `pnpm build` and `pnpm test:visual`. Install the browser once with `pnpm exec playwright install chromium`. Use `pnpm format` to format files and `pnpm lint:fix` for safe lint fixes.
 4. Test the affected workflow. Check Electron for native integrations and browser mode for shared UI or API changes. Use a disposable pull request when testing review submission to GitHub.
 5. Open a pull request describing the problem, the change and how you verified it. Include screenshots for visible UI changes when they help reviewers.
 
@@ -22,8 +22,36 @@ Follow the [code of conduct](CODE_OF_CONDUCT.md). Use the [security policy](SECU
 
 ## CI and releases
 
-CI runs type checks, unit tests, the production build and Playwright on pull requests and pushes to `main`. The browser tests use fixture data and check layout and workflows without GitHub credentials or an AI CLI. Download the `margin-visual-report` artifact for screenshots and traces. Locally, the HTML report is under `playwright-report/`.
+CI runs Oxlint, Oxfmt's formatting check, type checks, unit tests, the production build and Playwright on pull requests and pushes to `main`. Oxlint runs type-aware rules and reports TypeScript errors through `oxlint-tsgolint`; both `pnpm lint` and `pnpm lint:fix` use these settings. The separate `pnpm typecheck` command retains `tsc --noEmit` to check the complete TypeScript project, including files outside Oxlint's scope. Lint warnings and type errors fail the check; formatting is checked without modifying files. The configurations exclude generated output and vendored agent skills, and the formatter leaves the generated pnpm lockfile alone. The browser tests use fixture data and check layout and workflows without GitHub credentials or an AI CLI. Download the `margin-visual-report` artifact for screenshots and traces. Locally, the HTML report is under `playwright-report/`.
 
 Unit tests cover PR classification, diff positions, AI findings, GitHub review submission, dashboard refresh and notification behaviour. Browser checks exercise the queue at desktop and narrow widths, mute and draft preferences, GitHub sign-in recovery and staging an AI review. Keep changes to assertions tied to behaviour someone relies on.
 
-For a release, update `package.json` to the intended version, merge it into `main`, then push the matching tag, such as `v0.1.0` for version `0.1.0`. After CI passes, GitHub Actions creates a draft release containing an Apple Silicon ZIP and its SHA-256 checksum. Check the notes and smoke-test the packaged app before publishing the draft. The current build uses ad-hoc signing and has no Apple notarisation.
+For a release, update `package.json` to the intended version, merge it into `main`, then push the matching tag, such as `v0.1.0` for version `0.1.0`. After CI passes, GitHub Actions signs with Developer ID, submits the app to Apple for notarisation, verifies the stapled ticket and Gatekeeper acceptance, and creates a draft release containing an Apple Silicon ZIP and its SHA-256 checksum. Check the notes and smoke-test the packaged app before publishing the draft. Missing credentials or failed verification stop the release before upload.
+
+### Signing credentials
+
+Configure these repository Actions secrets before pushing a release tag:
+
+| Secret                        | Value                                                                                                                 |
+| ----------------------------- | --------------------------------------------------------------------------------------------------------------------- |
+| `CSC_LINK`                    | Base64-encoded, password-protected `.p12` export of the **Developer ID Application** certificate and its private key. |
+| `CSC_KEY_PASSWORD`            | Password protecting that `.p12` file.                                                                                 |
+| `APPLE_ID`                    | Apple Developer account email used for notarisation.                                                                  |
+| `APPLE_APP_SPECIFIC_PASSWORD` | App-specific password created for that account at account.apple.com.                                                  |
+| `APPLE_TEAM_ID`               | Developer team ID matching the signing certificate.                                                                   |
+
+Export the Developer ID Application identity from Keychain Access as a password-protected `.p12`. Upload it without printing it in terminal output:
+
+```sh
+base64 < /path/to/developer-id.p12 | gh secret set CSC_LINK --repo adamspicedev/margin
+gh secret set CSC_KEY_PASSWORD --repo adamspicedev/margin
+gh secret set APPLE_ID --repo adamspicedev/margin
+gh secret set APPLE_APP_SPECIFIC_PASSWORD --repo adamspicedev/margin
+gh secret set APPLE_TEAM_ID --repo adamspicedev/margin
+```
+
+The remaining commands prompt for values. Keep certificate exports and credentials outside the repository. Pull-request CI never receives these secrets.
+
+`pnpm package` builds an Apple Silicon app using a local Developer ID Application identity or `CSC_LINK`; it fails if signing is unavailable. For local notarisation, provide the Apple environment variables above, or set `APPLE_KEYCHAIN_PROFILE` and `APPLE_KEYCHAIN` to an existing notarytool profile and its Keychain path. Without notarisation credentials, a local package is signed only; it is not a release-qualified artifact. The release workflow requires credentials and independently checks notarisation before archiving.
+
+Signing uses electron-builder's [macOS signing and notarisation support](https://www.electron.build/v26/docs/mac/). The CI commands follow the [Oxlint](https://oxc.rs/docs/guide/usage/linter/ci.html) and [Oxfmt](https://oxc.rs/docs/guide/usage/formatter.html) tooling.

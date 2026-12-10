@@ -26,7 +26,14 @@ export const formatSkillChoice = (choice: SkillChoice, skills: DiscoveredSkill[]
 
 type OptionItem =
   | { kind: "builtin"; key: string; title: string; subtitle: string; badge: string }
-  | { kind: "skill"; key: string; skill: DiscoveredSkill; title: string; subtitle: string; badge: string };
+  | {
+      kind: "skill";
+      key: string;
+      skill: DiscoveredSkill;
+      title: string;
+      subtitle: string;
+      badge: string;
+    };
 
 interface SkillComboboxProps {
   id?: string;
@@ -37,7 +44,14 @@ interface SkillComboboxProps {
   onPickCustomFile?: () => void;
 }
 
-export const SkillCombobox = ({ id, value, skills, disabled, onChange, onPickCustomFile }: SkillComboboxProps) => {
+export const SkillCombobox = ({
+  id,
+  value,
+  skills,
+  disabled,
+  onChange,
+  onPickCustomFile,
+}: SkillComboboxProps) => {
   const wrapRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const popoverRef = useRef<HTMLDivElement>(null);
@@ -47,7 +61,13 @@ export const SkillCombobox = ({ id, value, skills, disabled, onChange, onPickCus
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [activeIndex, setActiveIndex] = useState(0);
-  const [coords, setCoords] = useState<{ left: number; width: number; top: number; maxHeight: number; above: boolean } | null>(null);
+  const [coords, setCoords] = useState<{
+    left: number;
+    width: number;
+    top: number;
+    maxHeight: number;
+    above: boolean;
+  } | null>(null);
 
   const allOptions = useMemo<OptionItem[]>(() => {
     const builtin: OptionItem = {
@@ -174,7 +194,9 @@ export const SkillCombobox = ({ id, value, skills, disabled, onChange, onPickCus
   };
 
   const isSelected = (opt: OptionItem) =>
-    opt.kind === "builtin" ? value.kind === "builtin" : value.kind === "file" && value.path === opt.skill.path;
+    opt.kind === "builtin"
+      ? value.kind === "builtin"
+      : value.kind === "file" && value.path === opt.skill.path;
 
   return (
     <div className="relative flex w-full items-center" ref={wrapRef}>
@@ -233,7 +255,9 @@ export const SkillCombobox = ({ id, value, skills, disabled, onChange, onPickCus
           >
             <div className="flex-1 overflow-y-auto p-1" role="listbox">
               {visible.length === 0 ? (
-                <div className="px-3 py-3.5 text-center text-[13px] text-muted">No matching skills for “{query}”.</div>
+                <div className="px-3 py-3.5 text-center text-[13px] text-muted">
+                  No matching skills for “{query}”.
+                </div>
               ) : (
                 visible.map((opt, idx) => {
                   const selected = isSelected(opt);
@@ -250,10 +274,16 @@ export const SkillCombobox = ({ id, value, skills, disabled, onChange, onPickCus
                       onClick={() => selectOption(opt)}
                     >
                       <span className="flex items-baseline justify-between gap-2.5">
-                        <span className="truncate font-body text-[13px] leading-[1.3] font-medium">{opt.title}</span>
-                        <span className="shrink-0 font-mono text-[11px] text-muted">{opt.badge}</span>
+                        <span className="truncate font-body text-[13px] leading-[1.3] font-medium">
+                          {opt.title}
+                        </span>
+                        <span className="shrink-0 font-mono text-[11px] text-muted">
+                          {opt.badge}
+                        </span>
                       </span>
-                      {opt.subtitle && <span className="truncate text-xs text-muted">{opt.subtitle}</span>}
+                      {opt.subtitle && (
+                        <span className="truncate text-xs text-muted">{opt.subtitle}</span>
+                      )}
                     </button>
                   );
                 })

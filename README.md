@@ -30,8 +30,10 @@ pnpm install
 gh auth login     # if you are not already signed in
 pnpm electron:dev    # desktop app with live reload
 pnpm electron:start  # builds and opens the Electron desktop app
-pnpm package         # builds a macOS .app bundle in release/mac-arm64/
+pnpm package         # builds a Developer ID-signed .app in release/mac-arm64/
 ```
+
+Packaging requires a Developer ID Application certificate and its private key. See [signing and release setup](CONTRIBUTING.md#signing-credentials) for local notarisation and GitHub Actions secrets.
 
 Web mode is still available too:
 
@@ -44,13 +46,13 @@ Margin obtains its GitHub token from your GitHub CLI session. Keep web mode on a
 
 ## What goes where
 
-| Section | Means |
-| --- | --- |
-| Waiting on you | You've been asked to review (directly or through a team), asked to re-review, or someone replied in a thread you're part of |
-| Changed since you reviewed | New commits after your last review, but nobody has asked you back yet |
-| Your pull requests | Changes requested, unanswered comments, failing checks, merge conflicts, ready to merge, and who you're still waiting on |
-| Reviewed, nothing new | You reviewed it and nothing has changed since |
-| Muted | PRs you muted. Any new activity on a PR unmutes it |
+| Section                    | Means                                                                                                                       |
+| -------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
+| Waiting on you             | You've been asked to review (directly or through a team), asked to re-review, or someone replied in a thread you're part of |
+| Changed since you reviewed | New commits after your last review, but nobody has asked you back yet                                                       |
+| Your pull requests         | Changes requested, unanswered comments, failing checks, merge conflicts, ready to merge, and who you're still waiting on    |
+| Reviewed, nothing new      | You reviewed it and nothing has changed since                                                                               |
+| Muted                      | PRs you muted. Any new activity on a PR unmutes it                                                                          |
 
 For PRs you’ve reviewed, the commit strip has one tick per recent commit. Blue ticks show commits made after your last review, and the caret marks the last commit you reviewed.
 
@@ -81,12 +83,12 @@ pnpm test
 pnpm build
 ```
 
-| Path | What lives there |
-| --- | --- |
-| `src/` | React dashboard, review interface, notifications and settings |
-| `electron/` | Desktop window, preload bridge and native integrations |
-| `server/` | GitHub queries, dashboard classification, AI reviews and the local web API |
-| `shared/` | Types used by the renderer and backend |
+| Path                 | What lives there                                                                |
+| -------------------- | ------------------------------------------------------------------------------- |
+| `src/`               | React dashboard, review interface, notifications and settings                   |
+| `electron/`          | Desktop window, preload bridge and native integrations                          |
+| `server/`            | GitHub queries, dashboard classification, AI reviews and the local web API      |
+| `shared/`            | Types used by the renderer and backend                                          |
 | `scripts/inspect.ts` | Terminal view of PR classification, run with `pnpm exec tsx scripts/inspect.ts` |
 
 See the [contribution guide](CONTRIBUTING.md), [code of conduct](CODE_OF_CONDUCT.md) and [security policy](SECURITY.md).

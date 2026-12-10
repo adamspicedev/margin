@@ -2,7 +2,7 @@ name: Release
 
 on:
   push:
-    tags: ['v*']
+    tags: ["v*"]
 
 permissions:
   contents: read
@@ -30,10 +30,27 @@ jobs:
       - name: Verify release version
         run: node -e 'if (process.env.GITHUB_REF_NAME !== "v" + require("./package.json").version) throw new Error("Tag must match package.json version")'
       - run: pnpm install --frozen-lockfile
-      - run: pnpm package
+      - name: Sign and notarize the app
+        env:
+          CSC_LINK: ${{ secrets.CSC_LINK }}
+          CSC_KEY_PASSWORD: ${{ secrets.CSC_KEY_PASSWORD }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          for name in CSC_LINK CSC_KEY_PASSWORD APPLE_ID APPLE_APP_SPECIFIC_PASSWORD APPLE_TEAM_ID; do
+            if [[ -z "${!name}" ]]; then
+              echo "::error::Missing release secret: $name"
+              exit 1
+            fi
+          done
+          pnpm package
       - name: Verify and archive the app
         run: |
           codesign --verify --deep --strict release/mac-arm64/Margin.app
+          codesign --display --verbose=4 release/mac-arm64/Margin.app 2>&1 | grep -F 'Authority=Developer ID Application:'
+          xcrun stapler validate release/mac-arm64/Margin.app
+          spctl --assess --type execute --verbose=2 release/mac-arm64/Margin.app
           ditto -c -k --sequesterRsrc --keepParent release/mac-arm64/Margin.app release/Margin-mac-arm64.zip
           cd release
           shasum -a 256 Margin-mac-arm64.zip > SHA256SUMS.txt

@@ -9,11 +9,25 @@ const item = (...keys: string[]): Item => ({
   reasons: [],
   alerts: keys.map((key) => ({ key, title: key, body: "Review requested" })),
   pr: {
-    id: "pr42", number: 42, title: "Review a change", repo: "example/margin",
-    url: prUrl, author: null, isDraft: false, createdAt: "", updatedAt: "",
-    headOid: "abc", additions: 1, deletions: 0, checks: "SUCCESS",
-    mergeable: "MERGEABLE", reviewers: [], unresolvedThreads: 0,
-    totalCommits: 1, recentCommits: [], myReview: null,
+    id: "pr42",
+    number: 42,
+    title: "Review a change",
+    repo: "example/margin",
+    url: prUrl,
+    author: null,
+    isDraft: false,
+    createdAt: "",
+    updatedAt: "",
+    headOid: "abc",
+    additions: 1,
+    deletions: 0,
+    checks: "SUCCESS",
+    mergeable: "MERGEABLE",
+    reviewers: [],
+    unresolvedThreads: 0,
+    totalCommits: 1,
+    recentCommits: [],
+    myReview: null,
   },
 });
 
@@ -58,7 +72,9 @@ describe("pull request notifications", () => {
     refresh([item("a", "b", "c", "d", "e", "f")]);
     expect(notify).toHaveBeenCalledTimes(5);
     expect(notify).toHaveBeenLastCalledWith({
-      title: "2 more updates", body: "Open Margin to see them all.", url: null,
+      title: "2 more updates",
+      body: "Open Margin to see them all.",
+      url: null,
     });
   });
 });

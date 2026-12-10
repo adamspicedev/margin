@@ -127,12 +127,7 @@ export const ReviewDrawer = (props: ReviewDrawerProps) => {
     setRunError(null);
     setSubmitError(null);
     setEditingId(null);
-  }, [
-    pr?.id,
-    defaultConfig.provider,
-    defaultConfig.skill,
-    session?.review.provider,
-  ]);
+  }, [pr?.id, defaultConfig.provider, defaultConfig.skill, session?.review.provider]);
 
   if (!pr) return null;
 
@@ -140,9 +135,7 @@ export const ReviewDrawer = (props: ReviewDrawerProps) => {
   const review = session?.review ?? null;
   const stagedSet = new Set(session?.stagedIds ?? []);
   const edits = session?.edits ?? {};
-  const verdict: ReviewEvent = isOwnPr
-    ? "COMMENT"
-    : (session?.verdict ?? "COMMENT");
+  const verdict: ReviewEvent = isOwnPr ? "COMMENT" : (session?.verdict ?? "COMMENT");
   const summaryBody = session?.summaryBody ?? "";
   const submittedUrl = session?.submittedUrl ?? null;
 
@@ -180,9 +173,7 @@ export const ReviewDrawer = (props: ReviewDrawerProps) => {
       setRunError(res.error);
       return;
     }
-    const nextVerdict: ReviewEvent = isOwnPr
-      ? "COMMENT"
-      : res.review.recommendedVerdict;
+    const nextVerdict: ReviewEvent = isOwnPr ? "COMMENT" : res.review.recommendedVerdict;
     onUpdateSession(pr.id, () => ({
       review: res.review,
       stagedIds: [],
@@ -224,10 +215,7 @@ export const ReviewDrawer = (props: ReviewDrawerProps) => {
     );
   };
 
-  const updateEdit = (
-    comment: AiReviewComment,
-    patch: { title?: string; body?: string },
-  ) => {
+  const updateEdit = (comment: AiReviewComment, patch: { title?: string; body?: string }) => {
     onUpdateSession(pr.id, (prev) => {
       if (!prev) return prev;
       const current = prev.edits[comment.id] ?? {
@@ -280,9 +268,7 @@ export const ReviewDrawer = (props: ReviewDrawerProps) => {
       return;
     }
 
-    onUpdateSession(pr.id, (prev) =>
-      prev ? { ...prev, submittedUrl: result.reviewUrl } : prev,
-    );
+    onUpdateSession(pr.id, (prev) => (prev ? { ...prev, submittedUrl: result.reviewUrl } : prev));
     onSubmitted();
   };
 
@@ -341,11 +327,7 @@ export const ReviewDrawer = (props: ReviewDrawerProps) => {
               onClick={handleRunReview}
               disabled={running}
             >
-              {running
-                ? "Reviewing…"
-                : review
-                  ? "Re-run review"
-                  : "Run AI review"}
+              {running ? "Reviewing…" : review ? "Re-run review" : "Run AI review"}
             </button>
             <span className="min-w-0 break-words text-[13px] text-muted">
               {provider === "claude" ? "Claude Code" : "Codex"} ·{" "}
@@ -402,18 +384,12 @@ export const ReviewDrawer = (props: ReviewDrawerProps) => {
                 <div className="flex items-center justify-between gap-2">
                   <label htmlFor="drawer-skill-combobox">Review skill</label>
                   {!isDefaultSkill && (
-                    <button
-                      type="button"
-                      className={linkBtnClass}
-                      onClick={handleSetDefault}
-                    >
+                    <button type="button" className={linkBtnClass} onClick={handleSetDefault}>
                       Set as default
                     </button>
                   )}
                   {savedDefaultFeedback && (
-                    <span className="text-[11px] font-medium text-green">
-                      Saved as default
-                    </span>
+                    <span className="text-[11px] font-medium text-green">Saved as default</span>
                   )}
                 </div>
                 <SkillCombobox
@@ -425,9 +401,7 @@ export const ReviewDrawer = (props: ReviewDrawerProps) => {
                     setSavedDefaultFeedback(false);
                     setSkill(next);
                   }}
-                  onPickCustomFile={
-                    window.prMonitor ? handlePickCustomSkill : undefined
-                  }
+                  onPickCustomFile={window.prMonitor ? handlePickCustomSkill : undefined}
                 />
               </div>
             </div>
@@ -444,8 +418,8 @@ export const ReviewDrawer = (props: ReviewDrawerProps) => {
               </span>
               <h2>A second look at your changes</h2>
               <p>
-                Run an AI review to check this pull request. Findings will
-                appear here for you to edit and add to your review.
+                Run an AI review to check this pull request. Findings will appear here for you to
+                edit and add to your review.
               </p>
               <ol>
                 <li>
@@ -465,16 +439,11 @@ export const ReviewDrawer = (props: ReviewDrawerProps) => {
           {running && (
             <div className="rounded-[10px] border border-dashed border-rule bg-sheet px-5 py-7">
               <p className="m-0 mb-1.5">
-                <strong>
-                  Running {provider === "claude" ? "Claude Code" : "Codex"}…
-                </strong>
+                <strong>Running {provider === "claude" ? "Claude Code" : "Codex"}…</strong>
               </p>
               <p className="m-0 text-muted">
-                Fetching PR diff from GitHub, checking for a local clone, and
-                analyzing changes with{" "}
-                {skill.kind === "builtin"
-                  ? "the model's built-in review"
-                  : `skill “${skill.name}”`}
+                Fetching PR diff from GitHub, checking for a local clone, and analyzing changes with{" "}
+                {skill.kind === "builtin" ? "the model's built-in review" : `skill “${skill.name}”`}
                 .
               </p>
             </div>
@@ -484,8 +453,7 @@ export const ReviewDrawer = (props: ReviewDrawerProps) => {
             <>
               <div className="flex flex-wrap gap-1.5">
                 <span className="rounded-full border border-rule bg-sheet px-[9px] py-0.5 font-mono text-xs text-muted">
-                  {review.provider === "claude" ? "Claude Code" : "Codex"} ·{" "}
-                  {review.skillLabel}
+                  {review.provider === "claude" ? "Claude Code" : "Codex"} · {review.skillLabel}
                 </span>
                 <span
                   className={`rounded-full border bg-sheet px-[9px] py-0.5 font-mono text-xs ${review.localRepoPath ? "border-green text-green" : "border-rule text-muted"}`}
@@ -494,9 +462,7 @@ export const ReviewDrawer = (props: ReviewDrawerProps) => {
                     "No local checkout matched under your repositories folder"
                   }
                 >
-                  {review.localRepoPath
-                    ? "Local repo context"
-                    : "GitHub diff only"}
+                  {review.localRepoPath ? "Local repo context" : "GitHub diff only"}
                 </span>
                 <span className="rounded-full border border-rule bg-sheet px-[9px] py-0.5 font-mono text-xs text-muted">
                   {(review.durationMs / 1000).toFixed(1)}s
@@ -513,19 +479,11 @@ export const ReviewDrawer = (props: ReviewDrawerProps) => {
                   <div className="flex gap-3">
                     {review.comments.length > 0 && (
                       <>
-                        <button
-                          type="button"
-                          className={linkBtnClass}
-                          onClick={stageAll}
-                        >
+                        <button type="button" className={linkBtnClass} onClick={stageAll}>
                           Add all ({review.comments.length})
                         </button>
                         {stagedCount > 0 && (
-                          <button
-                            type="button"
-                            className={linkBtnClass}
-                            onClick={clearStaged}
-                          >
+                          <button type="button" className={linkBtnClass} onClick={clearStaged}>
                             Clear staged
                           </button>
                         )}
@@ -533,9 +491,7 @@ export const ReviewDrawer = (props: ReviewDrawerProps) => {
                     )}
                   </div>
                 </div>
-                <p className="mt-2.5 mb-0 text-sm whitespace-pre-wrap">
-                  {review.summary}
-                </p>
+                <p className="mt-2.5 mb-0 text-sm whitespace-pre-wrap">{review.summary}</p>
               </section>
 
               {review.comments.length === 0 ? (
@@ -550,9 +506,7 @@ export const ReviewDrawer = (props: ReviewDrawerProps) => {
                     const edited = edits[comment.id];
                     const title = edited?.title ?? comment.title;
                     const body = edited?.body ?? comment.body;
-                    const loc = comment.line
-                      ? `${comment.path}:${comment.line}`
-                      : comment.path;
+                    const loc = comment.line ? `${comment.path}:${comment.line}` : comment.path;
                     const stageBtnClass = isStaged
                       ? "cursor-pointer rounded-[6px] border border-green bg-green/12 px-[9px] py-[3px] font-body text-xs font-medium text-green transition-colors hover:bg-green hover:text-sheet"
                       : btnSmQuietClass;
@@ -573,10 +527,7 @@ export const ReviewDrawer = (props: ReviewDrawerProps) => {
                             >
                               {severityLabel[comment.severity]}
                             </span>
-                            <code
-                              className="font-mono text-xs break-all text-muted"
-                              title={loc}
-                            >
+                            <code className="font-mono text-xs break-all text-muted" title={loc}>
                               {loc}
                             </code>
                             {!comment.diffValid && (
@@ -592,9 +543,7 @@ export const ReviewDrawer = (props: ReviewDrawerProps) => {
                             <button
                               type="button"
                               className={linkBtnClass}
-                              onClick={() =>
-                                setEditingId(isEditing ? null : comment.id)
-                              }
+                              onClick={() => setEditingId(isEditing ? null : comment.id)}
                             >
                               {isEditing ? "Done editing" : "Edit"}
                             </button>
@@ -614,18 +563,14 @@ export const ReviewDrawer = (props: ReviewDrawerProps) => {
                               type="text"
                               className="w-full rounded-[6px] border border-rule bg-paper px-2.5 py-[7px] font-body text-sm leading-[1.45] text-ink"
                               value={title}
-                              onChange={(e) =>
-                                updateEdit(comment, { title: e.target.value })
-                              }
+                              onChange={(e) => updateEdit(comment, { title: e.target.value })}
                               aria-label="Comment title"
                             />
                             <textarea
                               rows={4}
                               className="w-full resize-y rounded-[6px] border border-rule bg-paper px-2.5 py-[7px] font-body text-sm leading-[1.45] text-ink"
                               value={body}
-                              onChange={(e) =>
-                                updateEdit(comment, { body: e.target.value })
-                              }
+                              onChange={(e) => updateEdit(comment, { body: e.target.value })}
                               aria-label="Comment body"
                             />
                           </div>
@@ -634,9 +579,7 @@ export const ReviewDrawer = (props: ReviewDrawerProps) => {
                             <h4 className="mt-2 mb-1 font-body text-[15px] leading-[1.35] font-semibold">
                               {title}
                             </h4>
-                            <p className="m-0 text-sm whitespace-pre-wrap text-ink">
-                              {body}
-                            </p>
+                            <p className="m-0 text-sm whitespace-pre-wrap text-ink">{body}</p>
                           </>
                         )}
                       </article>
@@ -667,9 +610,7 @@ export const ReviewDrawer = (props: ReviewDrawerProps) => {
 
             <div>
               <div className="mb-1 flex items-center justify-between text-xs text-muted">
-                <label htmlFor="review-summary-input">
-                  Review summary (optional)
-                </label>
+                <label htmlFor="review-summary-input">Review summary (optional)</label>
                 <button
                   type="button"
                   className={linkBtnClass}
@@ -708,39 +649,33 @@ export const ReviewDrawer = (props: ReviewDrawerProps) => {
                 role="group"
                 aria-label="Review verdict"
               >
-                {(["COMMENT", "APPROVE", "REQUEST_CHANGES"] as const).map(
-                  (option) => {
-                    const disabled = isOwnPr && option !== "COMMENT";
-                    const active = verdict === option;
-                    return (
-                      <button
-                        key={option}
-                        type="button"
-                        className={`cursor-pointer border-0 border-r border-rule px-2.5 py-1.5 font-body text-[13px] last:border-r-0 focus-visible:-outline-offset-2 aria-pressed:underline aria-pressed:underline-offset-4 disabled:cursor-default disabled:opacity-40 ${
-                          active
-                            ? verdictActiveStyle[option]
-                            : "bg-sheet font-medium text-muted"
-                        }`}
-                        aria-pressed={active}
-                        disabled={disabled || submitting}
-                        title={
-                          disabled
-                            ? "GitHub does not allow approving or requesting changes on your own PR"
-                            : undefined
-                        }
-                        onClick={() =>
-                          onUpdateSession(pr.id, (prev) =>
-                            prev
-                              ? { ...prev, verdict: option, submittedUrl: null }
-                              : prev,
-                          )
-                        }
-                      >
-                        {verdictLabel[option]}
-                      </button>
-                    );
-                  },
-                )}
+                {(["COMMENT", "APPROVE", "REQUEST_CHANGES"] as const).map((option) => {
+                  const disabled = isOwnPr && option !== "COMMENT";
+                  const active = verdict === option;
+                  return (
+                    <button
+                      key={option}
+                      type="button"
+                      className={`cursor-pointer border-0 border-r border-rule px-2.5 py-1.5 font-body text-[13px] last:border-r-0 focus-visible:-outline-offset-2 aria-pressed:underline aria-pressed:underline-offset-4 disabled:cursor-default disabled:opacity-40 ${
+                        active ? verdictActiveStyle[option] : "bg-sheet font-medium text-muted"
+                      }`}
+                      aria-pressed={active}
+                      disabled={disabled || submitting}
+                      title={
+                        disabled
+                          ? "GitHub does not allow approving or requesting changes on your own PR"
+                          : undefined
+                      }
+                      onClick={() =>
+                        onUpdateSession(pr.id, (prev) =>
+                          prev ? { ...prev, verdict: option, submittedUrl: null } : prev,
+                        )
+                      }
+                    >
+                      {verdictLabel[option]}
+                    </button>
+                  );
+                })}
               </div>
 
               <div className="flex items-center gap-3">
