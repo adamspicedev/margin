@@ -1,8 +1,18 @@
-# Margin
-
-<img src="build/icon.png" alt="Margin app logo" width="128">
-
-A desktop dashboard for the GitHub pull requests that need you: reviews requested, re-reviews, replies to your comments, and the state of your own PRs.
+<p align="center">
+  <img src="build/icon.png" alt="Margin app logo" width="96" height="96">
+</p>
+<h1 align="center">Margin</h1>
+<p align="center"><strong>A desktop dashboard for the GitHub pull requests that need your attention.</strong></p>
+<p align="center">
+  See what needs a first review or another look, catch replies to your comments,<br>
+  and track what’s blocking your own pull requests.
+</p>
+<p align="center">
+  <a href="#prerequisites">Get started</a> ·
+  <a href="#ai-pr-reviews">AI reviews</a> ·
+  <a href="CONTRIBUTING.md">Contribute</a> ·
+  <a href="LICENSE">MIT licence</a>
+</p>
 
 ## Prerequisites
 
