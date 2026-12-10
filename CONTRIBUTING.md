@@ -26,7 +26,19 @@ CI runs Oxlint, Oxfmt's formatting check, type checks, unit tests, the productio
 
 Unit tests cover PR classification, diff positions, AI findings, GitHub review submission, dashboard refresh and notification behaviour. Browser checks exercise the queue at desktop and narrow widths, mute and draft preferences, GitHub sign-in recovery and staging an AI review. Keep changes to assertions tied to behaviour someone relies on.
 
-For a release, update `package.json` to the intended version, merge it into `main`, then push the matching tag, such as `v0.1.1` for version `0.1.1`. After CI passes, GitHub Actions signs with Developer ID, submits the app to Apple for notarisation, verifies the stapled ticket and Gatekeeper acceptance, and creates a draft release containing an Apple Silicon ZIP and its SHA-256 checksum. Check the notes and smoke-test the packaged app before publishing the draft. Missing credentials or failed verification stop the release before upload.
+For a release, update `package.json` to the intended version, merge it into `main`, then push the matching tag, such as `v0.1.1` for version `0.1.1`. After CI passes, GitHub Actions signs and notarises the app, builds the branded Apple Silicon DMG, then separately notarises and staples the finished DMG. The workflow mounts the installer and verifies its app, Applications shortcut, branding, signatures, stapled tickets and Gatekeeper acceptance before uploading any assets. The draft release includes `Margin-<version>-mac-arm64.dmg`, `Margin-mac-arm64.zip` and `SHA256SUMS.txt`. Checksums are generated after stapling and checked again before creating or updating the draft. Check the notes and smoke-test the packaged app before publishing. Missing credentials, a missing installer or failed verification stop the release before upload.
+
+### DMG layout and local verification
+
+`pnpm package` generates the installer background at standard and Retina resolutions using `scripts/create-dmg-background.swift`, then packages and signs the app and DMG. It uses the existing Margin icon, app colours and wordmark with a drag-to-Applications layout. Packaging regenerates the PNG files; edit the Swift source and the `build.dmg` layout in `package.json` together. Generating the assets requires macOS and Xcode Command Line Tools.
+
+Verify a local installer with:
+
+```sh
+pnpm verify:dmg release/Margin-0.1.1-mac-arm64.dmg
+```
+
+Use the current package version in the filename. This checks the image integrity, Developer ID signatures and mounted contents, and detaches the image when finished. Add `--notarized` to also require stapled tickets and Gatekeeper acceptance for both the DMG and its app; the release workflow always uses this flag. Open the DMG in Finder to inspect the branding and test installation into Applications.
 
 ### Signing credentials
 
