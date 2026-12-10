@@ -26,7 +26,7 @@ CI runs Oxlint, Oxfmt's formatting check, type checks, unit tests, the productio
 
 Unit tests cover PR classification, diff positions, AI findings, GitHub review submission, dashboard refresh and notification behaviour. Browser checks exercise the queue at desktop and narrow widths, mute and draft preferences, GitHub sign-in recovery and staging an AI review. Keep changes to assertions tied to behaviour someone relies on.
 
-For a release, update `package.json` to the intended version, merge it into `main`, then push the matching tag, such as `v0.1.0` for version `0.1.0`. After CI passes, GitHub Actions signs with Developer ID, submits the app to Apple for notarisation, verifies the stapled ticket and Gatekeeper acceptance, and creates a draft release containing an Apple Silicon ZIP and its SHA-256 checksum. Check the notes and smoke-test the packaged app before publishing the draft. Missing credentials or failed verification stop the release before upload.
+For a release, update `package.json` to the intended version, merge it into `main`, then push the matching tag, such as `v0.1.1` for version `0.1.1`. After CI passes, GitHub Actions signs with Developer ID, submits the app to Apple for notarisation, verifies the stapled ticket and Gatekeeper acceptance, and creates a draft release containing an Apple Silicon ZIP and its SHA-256 checksum. Check the notes and smoke-test the packaged app before publishing the draft. Missing credentials or failed verification stop the release before upload.
 
 ### Signing credentials
 
