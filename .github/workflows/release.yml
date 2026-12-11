@@ -78,8 +78,8 @@ jobs:
         run: |
           if gh release view "$GITHUB_REF_NAME" --json isDraft --jq '.isDraft' > release-status.txt; then
             if [ "$(cat release-status.txt)" != true ]; then
-              echo "This tag already has a published release."
-              exit 1
+              echo "This tag already has a published release. Skipping draft creation."
+              exit 0
             fi
             gh release upload "$GITHUB_REF_NAME" --clobber Margin-mac-arm64.zip SHA256SUMS.txt
           else
