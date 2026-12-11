@@ -26,7 +26,19 @@ CI runs Oxlint, Oxfmt's formatting check, type checks, unit tests, the productio
 
 Unit tests cover PR classification, diff positions, AI findings, GitHub review submission, dashboard refresh and notification behaviour. Browser checks exercise the queue at desktop and narrow widths, mute and draft preferences, GitHub sign-in recovery and staging an AI review. Keep changes to assertions tied to behaviour someone relies on.
 
-For a release, update `package.json` to the intended version, merge it into `main`, then push the matching tag, such as `v0.1.0` for version `0.1.0`. After CI passes, GitHub Actions signs with Developer ID, submits the app to Apple for notarisation, verifies the stapled ticket and Gatekeeper acceptance, and creates a draft release containing an Apple Silicon ZIP and its SHA-256 checksum. Check the notes and smoke-test the packaged app before publishing the draft. Missing credentials or failed verification stop the release before upload.
+For a release, update `package.json` to the intended version, merge it into `main`, then push the matching tag, such as `v0.1.1` for version `0.1.1`. After CI passes, GitHub Actions signs and notarises the app, builds the branded Apple Silicon DMG, then separately notarises and staples the finished DMG. The workflow mounts the installer and verifies its app, Applications shortcut, branding, signatures, stapled tickets and Gatekeeper acceptance before uploading any assets. The draft release includes `Margin-<version>-mac-arm64.dmg`, `Margin-mac-arm64.zip` and `SHA256SUMS.txt`. Checksums are generated after stapling and checked again before creating or updating the draft. Check the notes and smoke-test the packaged app before publishing. Missing credentials, a missing installer or failed verification stop the release before upload.
+
+### DMG layout and local verification
+
+`pnpm package` generates the installer background at standard and Retina resolutions using `scripts/create-dmg-background.swift`, then packages and signs the app and DMG. It uses the existing Margin icon, app colours and wordmark with a drag-to-Applications layout. Packaging regenerates the PNG files; edit the Swift source and the `build.dmg` layout in `package.json` together. Generating the assets requires macOS and Xcode Command Line Tools.
+
+Verify a local installer with:
+
+```sh
+pnpm verify:dmg release/Margin-0.1.1-mac-arm64.dmg
+```
+
+Use the current package version in the filename. This checks the image integrity, Developer ID signatures and mounted contents, and detaches the image when finished. Add `--notarized` to also require stapled tickets and Gatekeeper acceptance for both the DMG and its app; the release workflow always uses this flag. Open the DMG in Finder to inspect the branding and test installation into Applications.
 
 ### Signing credentials
 
@@ -52,6 +64,10 @@ gh secret set APPLE_TEAM_ID --repo adamspicedev/margin
 
 The remaining commands prompt for values. Keep certificate exports and credentials outside the repository. Pull-request CI never receives these secrets.
 
-`pnpm package` builds an Apple Silicon app using a local Developer ID Application identity or `CSC_LINK`; it fails if signing is unavailable. For local notarisation, provide the Apple environment variables above, or set `APPLE_KEYCHAIN_PROFILE` and `APPLE_KEYCHAIN` to an existing notarytool profile and its Keychain path. Without notarisation credentials, a local package is signed only; it is not a release-qualified artifact. The release workflow requires credentials and independently checks notarisation before archiving.
+If notarisation returns HTTP 401, check the Apple account email and generate a fresh app-specific password for that same account at account.apple.com. Use the generated password, not the password's label, your normal Apple password or the `.p12` export password. The Developer Team ID must be one that account can access; Margin's current Developer ID certificate uses `3MJ5T9TGR4`.
+
+Run `pnpm setup:notarization` in Terminal to repair the three `APPLE_*` secrets. The helper hides password input, validates access with a read-only `notarytool history` request, and only saves the values to GitHub after Apple accepts them. It does not change `CSC_LINK` or `CSC_KEY_PASSWORD`, and does not submit an app. Release jobs perform the same authentication check before dependency installation or packaging. After correcting the secrets, rerun the failed release job; GitHub reruns use the updated secrets but the original workflow revision.
+
+`pnpm package` builds an Apple Silicon app and DMG using a local Developer ID Application identity or `CSC_LINK`; it fails if app signing is unavailable. For local app notarisation, provide the Apple environment variables above, or set `APPLE_KEYCHAIN_PROFILE` and `APPLE_KEYCHAIN` to an existing notarytool profile and its Keychain path. The finished DMG also needs its own notarytool submission and stapled ticket; the release workflow performs that step explicitly. Without notarisation credentials, a local package is signed only; it is not a release-qualified artifact. The release workflow requires credentials and independently checks notarisation before archiving.
 
 Signing uses electron-builder's [macOS signing and notarisation support](https://www.electron.build/v26/docs/mac/). The CI commands follow the [Oxlint](https://oxc.rs/docs/guide/usage/linter/ci.html) and [Oxfmt](https://oxc.rs/docs/guide/usage/formatter.html) tooling.

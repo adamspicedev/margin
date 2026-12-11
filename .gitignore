@@ -5,3 +5,5 @@ release
 .DS_Store
 playwright-report/
 test-results/
+build/dmg-background.png
+build/dmg-background@2x.png
