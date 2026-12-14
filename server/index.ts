@@ -3,6 +3,7 @@ import { serveStatic } from "@hono/node-server/serve-static";
 import { exec } from "node:child_process";
 import { Hono } from "hono";
 import { z } from "zod";
+import { providerIds } from "../shared/providers.ts";
 import { getAiCapabilities, runAiReview } from "./ai.ts";
 import { clearDashboardCache, getDashboard, toApiError } from "./dashboard.ts";
 import { clearAuthCache, getAuthStatus, launchGhLogin } from "./github.ts";
@@ -40,7 +41,7 @@ app.post("/api/auth/reset", (c) => {
 const aiReviewRequestSchema = z.object({
   repo: z.string(),
   number: z.number(),
-  provider: z.enum(["claude", "codex"]),
+  provider: z.enum(providerIds),
   model: z.string(),
   skill: z.union([
     z.object({ kind: z.literal("builtin") }),
@@ -70,6 +71,15 @@ const submitReviewRequestSchema = z.object({
 app.get("/api/ai/capabilities", async (c) => c.json(await getAiCapabilities()));
 
 app.post("/api/ai/review", async (c) => {
+  const origin = c.req.header("origin");
+  const host = c.req.header("host") ?? "";
+  if (
+    !/^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/i.test(host) ||
+    c.req.header("content-type")?.split(";")[0]?.trim() !== "application/json" ||
+    (origin && origin !== `http://${host}`)
+  ) {
+    return c.json({ ok: false, error: "Invalid review request origin or content type." }, 403);
+  }
   const parsed = aiReviewRequestSchema.safeParse(await c.req.json().catch(() => null));
   if (!parsed.success) return c.json({ ok: false, error: "Invalid review request payload." }, 400);
   return c.json(await runAiReview(parsed.data));
@@ -86,7 +96,7 @@ if (isProduction) {
   app.get("*", serveStatic({ path: "./dist/index.html" }));
 }
 
-serve({ fetch: app.fetch, port }, () => {
+serve({ fetch: app.fetch, port, hostname: "127.0.0.1" }, () => {
   const url = isProduction ? `http://localhost:${port}` : "http://localhost:5173";
   console.log(`Margin running at ${url}`);
   if (isProduction && process.env.NO_OPEN !== "1") exec(`open ${url}`);

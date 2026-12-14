@@ -1,4 +1,12 @@
 import {
+  directProviders,
+  isDirectProvider,
+  modelsFor,
+  providerOptions,
+  providerOptionLabel,
+} from "../shared/providers.ts";
+import { ReviewKeyField } from "./ReviewKeyField.tsx";
+import {
   Dialog,
   DialogBackdrop,
   DialogClose,
@@ -136,22 +144,9 @@ export const SettingsModal = (props: SettingsModalProps) => {
     if (picked) onChangeAiConfig({ ...aiConfig, reposRoot: picked });
   };
 
-  const providers = capabilities?.providers ?? [
-    {
-      id: "codex" as const,
-      label: "Codex",
-      available: true,
-      loggedIn: null,
-      version: null,
-    },
-    {
-      id: "claude" as const,
-      label: "Claude Code",
-      available: true,
-      loggedIn: null,
-      version: null,
-    },
-  ];
+  const providers = capabilities?.providers ?? providerOptions;
+  const direct = isDirectProvider(aiConfig.provider) ? aiConfig.provider : null;
+  const models = modelsFor(aiConfig);
   const selectedProvider = providers.find((provider) => provider.id === aiConfig.provider);
 
   return (
@@ -324,24 +319,23 @@ export const SettingsModal = (props: SettingsModalProps) => {
                     onChangeAiConfig({
                       ...aiConfig,
                       provider: event.target.value as AiProvider,
+                      models,
+                      model: undefined,
                     })
                   }
                 >
                   {providers.map((provider) => (
                     <option key={provider.id} value={provider.id} disabled={!provider.available}>
-                      {provider.label}
-                      {!provider.available
-                        ? " — not installed"
-                        : provider.loggedIn === false
-                          ? " — not logged in"
-                          : ""}
+                      {providerOptionLabel(provider)}
                     </option>
                   ))}
                 </select>
                 <p className="settings-field-hint">
-                  {selectedProvider?.version
-                    ? `Installed: ${selectedProvider.version}`
-                    : "Uses the CLI installed on your computer."}
+                  {direct
+                    ? "Uses your provider’s API billing."
+                    : selectedProvider?.version
+                      ? `Installed: ${selectedProvider.version}`
+                      : "Uses the CLI installed on your computer."}
                 </p>
               </div>
               <div className="settings-field">
@@ -352,11 +346,29 @@ export const SettingsModal = (props: SettingsModalProps) => {
                   id="settings-model"
                   className="settings-input"
                   placeholder="Use provider default"
-                  value={aiConfig.model}
-                  onChange={(event) => onChangeAiConfig({ ...aiConfig, model: event.target.value })}
+                  value={models[aiConfig.provider] ?? ""}
+                  onChange={(event) =>
+                    onChangeAiConfig({
+                      ...aiConfig,
+                      model: undefined,
+                      models: { ...models, [aiConfig.provider]: event.target.value },
+                    })
+                  }
                 />
-                <p className="settings-field-hint">Leave blank to use your CLI’s default model.</p>
+                <p className="settings-field-hint">
+                  {direct
+                    ? `Default model is ${directProviders[direct].model}.`
+                    : "Leave blank to use your CLI’s default model."}
+                </p>
               </div>
+              {direct && (
+                <ReviewKeyField
+                  key={direct}
+                  provider={direct}
+                  source={selectedProvider?.keySource}
+                  onChange={props.onRefreshCapabilities}
+                />
+              )}
               <div className="settings-field settings-field-wide">
                 <div className="settings-field-label">
                   <label htmlFor="settings-default-skill">Review instructions</label>
@@ -391,37 +403,42 @@ export const SettingsModal = (props: SettingsModalProps) => {
                   </p>
                 )}
               </div>
-              <div className="settings-field settings-field-wide">
-                <label htmlFor="settings-repositories">Local repositories folder</label>
-                <div className="settings-folder-field">
-                  <Icon name="folder" size={17} />
-                  <input
-                    id="settings-repositories"
-                    className="settings-input"
-                    placeholder="~/Projects"
-                    value={aiConfig.reposRoot}
-                    onChange={(event) =>
-                      onChangeAiConfig({
-                        ...aiConfig,
-                        reposRoot: event.target.value,
-                      })
-                    }
-                  />
-                  {window.prMonitor && (
-                    <button type="button" className={btnQuietClass} onClick={handlePickReposDir}>
-                      Browse…
-                    </button>
-                  )}
+              {!direct && (
+                <div className="settings-field settings-field-wide">
+                  <label htmlFor="settings-repositories">Local repositories folder</label>
+                  <div className="settings-folder-field">
+                    <Icon name="folder" size={17} />
+                    <input
+                      id="settings-repositories"
+                      className="settings-input"
+                      placeholder="~/Projects"
+                      value={aiConfig.reposRoot}
+                      onChange={(event) =>
+                        onChangeAiConfig({
+                          ...aiConfig,
+                          reposRoot: event.target.value,
+                        })
+                      }
+                    />
+                    {window.prMonitor && (
+                      <button type="button" className={btnQuietClass} onClick={handlePickReposDir}>
+                        Browse…
+                      </button>
+                    )}
+                  </div>
+                  <p className="settings-field-hint">
+                    Matching checkouts give the reviewer more context about your code.
+                  </p>
                 </div>
-                <p className="settings-field-hint">
-                  Matching checkouts give the reviewer more context about your code.
-                </p>
-              </div>
+              )}
             </div>
             <div className="settings-info">
               <Icon name="review" size={18} />
               <p>
-                Reviews run locally in read-only mode. You choose which comments to post to GitHub.
+                {direct
+                  ? "Margin sends the PR details, diff and review instructions directly to the provider. Your local checkout stays private."
+                  : "Reviews use your CLI login and can read a matching local checkout."}{" "}
+                GitHub is used to load PRs and post reviews you submit.
               </p>
             </div>
           </TabsPanel>

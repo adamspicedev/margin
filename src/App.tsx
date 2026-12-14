@@ -528,7 +528,7 @@ const Board = ({
 
 const defaultAiConfig: AiReviewConfig = {
   provider: "codex",
-  model: "",
+  models: {},
   skill: { kind: "builtin" },
   reposRoot: "",
 };

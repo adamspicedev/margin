@@ -1,3 +1,4 @@
+import type { DirectProvider } from "./providers.ts";
 import type {
   AiCapabilities,
   AiReviewRequest,
@@ -27,6 +28,7 @@ export interface DesktopBridge {
   launchGhLogin: () => Promise<void>;
   resetAuthCache: () => Promise<void>;
   getAiCapabilities: () => Promise<AiCapabilities>;
+  setReviewKey: (provider: DirectProvider, key: string | null) => Promise<void>;
   runAiReview: (req: AiReviewRequest) => Promise<AiReviewResult>;
   submitReview: (req: SubmitReviewRequest) => Promise<SubmitReviewResult>;
   pickFile: (args?: { title?: string; extensions?: string[] }) => Promise<string | null>;

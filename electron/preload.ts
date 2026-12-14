@@ -31,6 +31,7 @@ const bridge: DesktopBridge = {
   launchGhLogin: () => ipcRenderer.invoke("auth:login") as Promise<void>,
   resetAuthCache: () => ipcRenderer.invoke("auth:reset") as Promise<void>,
   getAiCapabilities: () => ipcRenderer.invoke("ai:capabilities") as Promise<AiCapabilities>,
+  setReviewKey: (provider, key) => ipcRenderer.invoke("ai:set-key", provider, key),
   runAiReview: (req: AiReviewRequest) =>
     ipcRenderer.invoke("ai:review", req) as Promise<AiReviewResult>,
   submitReview: (req: SubmitReviewRequest) =>

@@ -1,4 +1,11 @@
 import {
+  isDirectProvider,
+  modelsFor,
+  providerLabels,
+  providerOptions,
+  providerOptionLabel,
+} from "../shared/providers.ts";
+import {
   Dialog,
   DialogBackdrop,
   DialogClose,
@@ -131,6 +138,9 @@ export const ReviewDrawer = (props: ReviewDrawerProps) => {
 
   if (!pr) return null;
 
+  const providers = capabilities?.providers ?? providerOptions;
+  const direct = isDirectProvider(provider);
+  const needsKey = direct && providers.find((p) => p.id === provider)?.loggedIn === false;
   const isOwnPr = pr.author?.login === viewerLogin;
   const review = session?.review ?? null;
   const stagedSet = new Set(session?.stagedIds ?? []);
@@ -164,9 +174,9 @@ export const ReviewDrawer = (props: ReviewDrawerProps) => {
       repo: pr.repo,
       number: pr.number,
       provider,
-      model: defaultConfig.model,
+      model: modelsFor(defaultConfig)[provider] ?? "",
       skill,
-      reposRoot: defaultConfig.reposRoot,
+      reposRoot: direct ? "" : defaultConfig.reposRoot,
     });
     setRunning(false);
     if (!res.ok) {
@@ -325,17 +335,22 @@ export const ReviewDrawer = (props: ReviewDrawerProps) => {
               type="button"
               className={btnPrimaryClass}
               onClick={handleRunReview}
-              disabled={running}
+              data-agent-confirm="Sends the PR to the selected review provider"
+              disabled={running || needsKey}
             >
               {running ? "Reviewing…" : review ? "Re-run review" : "Run AI review"}
             </button>
             <span className="min-w-0 break-words text-[13px] text-muted">
-              {provider === "claude" ? "Claude Code" : "Codex"} ·{" "}
+              {providerLabels[provider]} ·{" "}
               {skill.kind === "builtin" ? "Built-in review" : skill.name}
             </span>
           </div>
           <p className="mt-2 mb-0 text-[13px] text-muted">
-            Choose what to post to GitHub after the review runs.
+            {needsKey
+              ? `Set up your ${providerLabels[provider]} key in Settings → AI review.`
+              : direct
+                ? "Sends PR details, the diff and instructions directly to the provider. API usage is billed separately."
+                : "Choose what to post to GitHub after the review runs."}
           </p>
           <details className="mt-2 text-[13px] text-muted">
             <summary className="w-fit cursor-pointer font-medium text-blue-ink">
@@ -350,31 +365,9 @@ export const ReviewDrawer = (props: ReviewDrawerProps) => {
                   onChange={(e) => setProvider(e.target.value as AiProvider)}
                   disabled={running}
                 >
-                  {(
-                    capabilities?.providers ?? [
-                      {
-                        id: "codex" as const,
-                        label: "Codex",
-                        available: true,
-                        loggedIn: null,
-                        version: null,
-                      },
-                      {
-                        id: "claude" as const,
-                        label: "Claude Code",
-                        available: true,
-                        loggedIn: null,
-                        version: null,
-                      },
-                    ]
-                  ).map((p) => (
+                  {providers.map((p) => (
                     <option key={p.id} value={p.id} disabled={!p.available}>
-                      {p.label}
-                      {!p.available
-                        ? " (not installed)"
-                        : p.loggedIn === false
-                          ? " (not logged in)"
-                          : ""}
+                      {providerOptionLabel(p)}
                     </option>
                   ))}
                 </select>
@@ -439,10 +432,12 @@ export const ReviewDrawer = (props: ReviewDrawerProps) => {
           {running && (
             <div className="rounded-[10px] border border-dashed border-rule bg-sheet px-5 py-7">
               <p className="m-0 mb-1.5">
-                <strong>Running {provider === "claude" ? "Claude Code" : "Codex"}…</strong>
+                <strong>Running {providerLabels[provider]}…</strong>
               </p>
               <p className="m-0 text-muted">
-                Fetching PR diff from GitHub, checking for a local clone, and analyzing changes with{" "}
+                {direct
+                  ? "Reviewing the GitHub diff with "
+                  : "Fetching the GitHub diff, checking for a local clone and reviewing with "}
                 {skill.kind === "builtin" ? "the model's built-in review" : `skill “${skill.name}”`}
                 .
               </p>
@@ -453,13 +448,15 @@ export const ReviewDrawer = (props: ReviewDrawerProps) => {
             <>
               <div className="flex flex-wrap gap-1.5">
                 <span className="rounded-full border border-rule bg-sheet px-[9px] py-0.5 font-mono text-xs text-muted">
-                  {review.provider === "claude" ? "Claude Code" : "Codex"} · {review.skillLabel}
+                  {providerLabels[review.provider]} · {review.skillLabel}
                 </span>
                 <span
                   className={`rounded-full border bg-sheet px-[9px] py-0.5 font-mono text-xs ${review.localRepoPath ? "border-green text-green" : "border-rule text-muted"}`}
                   title={
                     review.localRepoPath ??
-                    "No local checkout matched under your repositories folder"
+                    (isDirectProvider(review.provider)
+                      ? "API reviews use the PR diff without local checkout access"
+                      : "No local checkout matched under your repositories folder")
                   }
                 >
                   {review.localRepoPath ? "Local repo context" : "GitHub diff only"}

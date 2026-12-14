@@ -13,6 +13,8 @@ import type {
   AiReviewResult,
   DiscoveredSkill,
 } from "../shared/types.ts";
+import { isDirectProvider, providerOptions, providerIds } from "../shared/providers.ts";
+import { getReviewKey, keySource, runDirectReview, type SavedKeys } from "./directReview.ts";
 import { resolveCommentLocation } from "./diff.ts";
 import { envWithCliPaths } from "./github.ts";
 import { fetchPrForReview, type FetchedPrForReview } from "./githubReview.ts";
@@ -28,7 +30,7 @@ const reviewOutputSchema = z.object({
   comments: z.array(
     z.object({
       path: z.string(),
-      line: z.number(),
+      line: z.number().int().nonnegative(),
       side: z.enum(["RIGHT", "LEFT"]),
       severity: z.enum(["critical", "warning", "suggestion", "nit"]),
       title: z.string(),
@@ -57,7 +59,6 @@ const reviewJsonSchema = {
           path: { type: "string", description: "Repo-relative file path from the PR diff." },
           line: {
             type: "integer",
-            minimum: 0,
             description:
               "1-based line number from the R<n> or L<n> prefix in the diff, or 0 for a file-level note.",
           },
@@ -397,10 +398,19 @@ export const discoverSkills = async (): Promise<DiscoveredSkill[]> => {
   });
 };
 
+const reviewCliEnv = (cmd: string) => {
+  const env: NodeJS.ProcessEnv = envWithCliPaths();
+  for (const name of Object.keys(env)) {
+    if (/^(GH_|GITHUB_)/i.test(name)) delete env[name];
+  }
+  delete env[cmd === "codex" ? "ANTHROPIC_API_KEY" : "OPENAI_API_KEY"];
+  return env;
+};
+
 const probeCli = async (cmd: string, args: string[]): Promise<string | null> => {
   try {
     const { stdout, stderr } = await execFileAsync(cmd, args, {
-      env: envWithCliPaths(),
+      env: reviewCliEnv(cmd),
       timeout: 5_000,
     });
     return (stdout || stderr).trim().split(/\r?\n/)[0] ?? null;
@@ -412,7 +422,7 @@ const probeCli = async (cmd: string, args: string[]): Promise<string | null> => 
 const probeCodexLoggedIn = async (): Promise<boolean> => {
   try {
     const { stdout, stderr } = await execFileAsync("codex", ["login", "status"], {
-      env: envWithCliPaths(),
+      env: reviewCliEnv("codex"),
       timeout: 5_000,
     });
     return /logged in/i.test(`${stdout}\n${stderr}`);
@@ -421,7 +431,7 @@ const probeCodexLoggedIn = async (): Promise<boolean> => {
   }
 };
 
-export const getAiCapabilities = async (): Promise<AiCapabilities> => {
+export const getAiCapabilities = async (saved?: SavedKeys): Promise<AiCapabilities> => {
   const [claudeVersion, codexVersion, skills] = await Promise.all([
     probeCli("claude", ["--version"]),
     probeCli("codex", ["--version"]),
@@ -429,22 +439,15 @@ export const getAiCapabilities = async (): Promise<AiCapabilities> => {
   ]);
   const codexLoggedIn = codexVersion ? await probeCodexLoggedIn() : false;
 
-  const providers: AiProviderInfo[] = [
-    {
-      id: "codex",
-      label: "Codex",
-      available: codexVersion !== null,
-      loggedIn: codexVersion !== null ? codexLoggedIn : false,
-      version: codexVersion,
-    },
-    {
-      id: "claude",
-      label: "Claude Code",
-      available: claudeVersion !== null,
-      loggedIn: claudeVersion !== null ? null : false,
-      version: claudeVersion,
-    },
-  ];
+  const providers = providerOptions.map((provider): AiProviderInfo => {
+    if (isDirectProvider(provider.id)) {
+      const source = keySource(provider.id, saved);
+      return { ...provider, keySource: source, loggedIn: Boolean(source) };
+    }
+    const version = provider.id === "codex" ? codexVersion : claudeVersion;
+    const loggedIn = provider.id === "codex" ? codexLoggedIn : version ? null : false;
+    return { ...provider, available: Boolean(version), loggedIn, version };
+  });
 
   return {
     providers,
@@ -484,7 +487,7 @@ const spawnWithStdin = (args: {
   new Promise((resolve, reject) => {
     const child = spawn(args.cmd, args.cliArgs, {
       cwd: args.cwd,
-      env: envWithCliPaths(),
+      env: reviewCliEnv(args.cmd),
       stdio: ["pipe", "pipe", "pipe"],
     });
 
@@ -517,8 +520,11 @@ const spawnWithStdin = (args: {
       resolve({ code, stdout, stderr });
     });
 
-    child.stdin.write(args.stdin);
-    child.stdin.end();
+    // A CLI can reject a model or flag before it consumes the diff.
+    child.stdin.on("error", (err: NodeJS.ErrnoException) => {
+      if (err.code !== "EPIPE") reject(err);
+    });
+    child.stdin.end(args.stdin);
   });
 
 const buildPrompt = (args: {
@@ -644,14 +650,29 @@ const runWithCodex = async (args: {
     if (args.localRepoPath) cliArgs.push("-C", args.localRepoPath);
     cliArgs.push("-");
 
-    const res = await spawnWithStdin({
-      cmd: "codex",
-      cliArgs,
-      cwd: args.localRepoPath ?? os.tmpdir(),
-      stdin: args.prompt,
-    });
+    const execute = (commandArgs: string[]) =>
+      spawnWithStdin({
+        cmd: "codex",
+        cliArgs: commandArgs,
+        cwd: args.localRepoPath ?? os.tmpdir(),
+        stdin: args.prompt,
+      });
 
+    let res = await execute(cliArgs);
+    const unsupportedModel = /model is not supported when using Codex with a ChatGPT account/i;
+    if (res.code !== 0 && unsupportedModel.test(res.stderr) && !args.model.trim()) {
+      // Keep the CLI login but retry without an incompatible model inherited from config.toml.
+      res = await execute(["exec", "--ignore-user-config", ...cliArgs.slice(1)]);
+    }
     if (res.code !== 0) {
+      if (
+        unsupportedModel.test(res.stderr) ||
+        res.stderr.includes("unexpected argument '--ignore-user-config'")
+      ) {
+        throw new Error(
+          "Codex cannot use this model with your ChatGPT login. Choose a supported model in Settings → AI review or select OpenAI API with an API key.",
+        );
+      }
       const errTail = res.stderr.trim().split(/\r?\n/).slice(-8).join("\n");
       throw new Error(errTail || `codex exited with code ${res.code}`);
     }
@@ -663,21 +684,37 @@ const runWithCodex = async (args: {
   }
 };
 
-export const runAiReview = async (req: AiReviewRequest): Promise<AiReviewResult> => {
+export const runAiReview = async (
+  req: AiReviewRequest,
+  saved?: SavedKeys,
+): Promise<AiReviewResult> => {
   const startedAt = Date.now();
   try {
+    if (!providerIds.includes(req.provider)) throw new Error("Unknown review provider.");
+    const direct = isDirectProvider(req.provider)
+      ? { provider: req.provider, key: await getReviewKey(req.provider, saved) }
+      : null;
     const [pr, localRepoPath, skillText] = await Promise.all([
       fetchPrForReview({ repo: req.repo, number: req.number }),
-      findLocalRepo(req.reposRoot, req.repo),
+      direct ? null : findLocalRepo(req.reposRoot, req.repo),
       req.skill.kind === "file" ? fs.readFile(req.skill.path, "utf8") : Promise.resolve(null),
     ]);
 
     const skillName = req.skill.kind === "file" ? req.skill.name : null;
-    const skillDir = req.skill.kind === "file" ? path.dirname(req.skill.path) : null;
+    const skillDir = !direct && req.skill.kind === "file" ? path.dirname(req.skill.path) : null;
     const prompt = buildPrompt({ pr, localRepoPath, skillText, skillName, skillDir });
 
-    const parsed =
-      req.provider === "claude"
+    const parsed = direct
+      ? reviewOutputSchema.parse(
+          await runDirectReview({
+            ...direct,
+            prompt,
+            model: req.model,
+            schema: reviewJsonSchema,
+            timeoutMs: reviewTimeoutMs,
+          }),
+        )
+      : req.provider === "claude"
         ? await runWithClaude({ prompt, model: req.model, localRepoPath, skillDir })
         : await runWithCodex({ prompt, model: req.model, localRepoPath });
 

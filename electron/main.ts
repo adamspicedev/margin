@@ -1,3 +1,4 @@
+import { savedKeys, setReviewKey } from "./reviewKeys.ts";
 import {
   app,
   BrowserWindow,
@@ -197,9 +198,11 @@ ipcMain.handle("auth:reset", () => {
   clearDashboardCache();
 });
 
-ipcMain.handle("ai:capabilities", () => getAiCapabilities());
+ipcMain.handle("ai:capabilities", () => getAiCapabilities(savedKeys));
 
-ipcMain.handle("ai:review", (_event, req: AiReviewRequest) => runAiReview(req));
+ipcMain.handle("ai:set-key", (_event, provider, key) => setReviewKey(provider, key));
+
+ipcMain.handle("ai:review", (_event, req: AiReviewRequest) => runAiReview(req, savedKeys));
 
 ipcMain.handle("review:submit", (_event, req: SubmitReviewRequest) => submitPullRequestReview(req));
 
