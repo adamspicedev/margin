@@ -1,3 +1,4 @@
+import type { AiProvider } from "./providers.ts";
 // Shapes sent from the server to the dashboard. The server does all the
 // GitHub interpretation so the UI only renders decisions.
 
@@ -114,7 +115,7 @@ export type AuthStatus =
   | { kind: "signed-out"; message: string }
   | { kind: "missing-cli"; message: string };
 
-export type AiProvider = "claude" | "codex";
+export type { AiProvider } from "./providers.ts";
 
 export type SkillChoice = { kind: "builtin" } | { kind: "file"; path: string; name: string };
 
@@ -135,6 +136,7 @@ export interface AiProviderInfo {
   available: boolean;
   loggedIn: boolean | null;
   version: string | null;
+  keySource?: "saved" | "environment" | null;
 }
 
 export interface AiCapabilities {
@@ -145,7 +147,8 @@ export interface AiCapabilities {
 
 export interface AiReviewConfig {
   provider: AiProvider;
-  model: string;
+  model?: string;
+  models?: Partial<Record<AiProvider, string>>;
   skill: SkillChoice;
   reposRoot: string;
 }

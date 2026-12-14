@@ -131,6 +131,22 @@ const mockDashboard = async (page: Page, getDashboard = () => dashboard, authErr
           json: {
             providers: [
               { id: "codex", label: "Codex", available: true, loggedIn: true, version: "1.0.0" },
+              {
+                id: "openai",
+                label: "OpenAI API",
+                available: true,
+                loggedIn: true,
+                version: null,
+                keySource: "environment",
+              },
+              {
+                id: "anthropic",
+                label: "Anthropic API",
+                available: true,
+                loggedIn: false,
+                version: null,
+                keySource: null,
+              },
             ],
             skills: [],
             defaultReposRoot: "/projects",
@@ -288,4 +304,132 @@ test("only selected findings are sent to GitHub, against the reviewed commit", a
     event: "REQUEST_CHANGES",
     comments: [{ path: "src/booking.ts", line: 27, title: "Preserve centre-local dates" }],
   });
+});
+
+test("review providers keep separate models and require their own credentials", async ({
+  page,
+}, info) => {
+  await page.addInitScript(() => {
+    if (!localStorage.getItem("pr-monitor:ai-config"))
+      localStorage.setItem(
+        "pr-monitor:ai-config",
+        JSON.stringify({
+          provider: "codex",
+          skill: { kind: "builtin" },
+          model: "local-override",
+          reposRoot: "/projects",
+        }),
+      );
+  });
+  await mockDashboard(page);
+  await page.getByRole("button", { name: "Settings", exact: true }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByRole("tab", { name: "AI review" }).click();
+  const provider = dialog.getByLabel("Review provider");
+  const model = dialog.getByLabel(/Model override/);
+  await expect(model).toHaveValue("local-override");
+  await provider.selectOption("openai");
+  await expect(model).toHaveValue("");
+  await expect(dialog.getByText(/Using OPENAI_API_KEY/)).toBeVisible();
+  await expect(dialog.getByLabel("Local repositories folder")).toHaveCount(0);
+  await model.fill("api-override");
+  await provider.selectOption("codex");
+  await expect(model).toHaveValue("local-override");
+  await page.reload();
+  await page.getByRole("button", { name: "AI review", exact: true }).first().click();
+  await dialog.getByText("Review options", { exact: true }).click();
+  const choice = dialog.getByRole("combobox", { name: "Provider", exact: true });
+  await choice.selectOption("anthropic");
+  const run = dialog.getByRole("button", { name: "Run AI review" });
+  await expect(run).toBeDisabled();
+  await expect(dialog.getByText(/Set up your Anthropic API key/)).toBeVisible();
+  await choice.selectOption("openai");
+  await expect(run).toBeEnabled();
+  await capture(page, info, "direct API review");
+  const pending = page.waitForRequest("**/api/ai/review");
+  await run.click();
+  expect((await pending).postDataJSON()).toMatchObject({
+    provider: "openai",
+    model: "api-override",
+    reposRoot: "",
+  });
+});
+
+test("desktop API keys can be saved and removed without persisting plaintext in the browser", async ({
+  page,
+}, info) => {
+  await mockDashboard(page);
+  await page.evaluate(async () => {
+    const modulePath = "/tests/browser/reviewAgent.ts";
+    await import(modulePath);
+    let saved = false;
+    Object.defineProperty(window, "prMonitor", {
+      value: {
+        onRefresh: () => () => {},
+        onOpenSettings: () => () => {},
+        setBadge: () => {},
+        getAuthStatus: async () => ({
+          kind: "signed-in",
+          login: "reviewer",
+          scopes: [],
+          host: "github.com",
+        }),
+        getAiCapabilities: async () => ({
+          providers: [
+            { id: "codex", label: "Codex", available: true, loggedIn: true },
+            {
+              id: "openai",
+              label: "OpenAI API",
+              available: true,
+              loggedIn: saved,
+              keySource: saved ? "saved" : null,
+            },
+            { id: "anthropic", label: "Anthropic API", available: true, loggedIn: false },
+          ],
+          skills: [],
+          defaultReposRoot: "/projects",
+        }),
+        setReviewKey: async (id: string, key: string | null) => {
+          if (id !== "openai" || (key !== null && key !== "fake-test-key"))
+            throw new Error("Wrong provider or key");
+          saved = key !== null;
+        },
+      },
+    });
+  });
+  await page.getByRole("button", { name: "Settings", exact: true }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByRole("tab", { name: "AI review" }).click();
+  const provider = dialog.getByLabel("Review provider");
+  await provider.selectOption("openai");
+  const key = dialog.getByLabel("OpenAI API key", { exact: true });
+  await expect(key).toHaveAttribute("type", "password");
+  await key.fill("fake-test-key");
+  await provider.selectOption("anthropic");
+  await expect(dialog.getByLabel("Anthropic API key", { exact: true })).toHaveValue("");
+  await provider.selectOption("openai");
+  await key.fill("fake-test-key");
+  const snapshot = await page.evaluate(async () => {
+    const modulePath = "/tests/browser/reviewAgent.ts";
+    const { agent } = await import(modulePath);
+    return {
+      controls: agent.snapshot(),
+      attempt: await agent.act({ steps: [{ ref: "Save key", action: "press" }] }),
+    };
+  });
+  expect(JSON.stringify(snapshot.controls)).not.toContain("fake-test-key");
+  expect(snapshot.controls).toEqual(
+    expect.arrayContaining([
+      expect.objectContaining({ label: "OpenAI API key" }),
+      expect.objectContaining({ label: "Save key" }),
+    ]),
+  );
+  expect(snapshot.attempt.ok).toBe(false);
+  await dialog.getByRole("button", { name: "Save key" }).click();
+  await expect(dialog.getByText("Key saved and encrypted on this device.")).toBeVisible();
+  await expect(key).toHaveValue("");
+  await capture(page, info, "desktop key settings");
+  expect(await page.evaluate(() => JSON.stringify(localStorage))).not.toContain("fake-test-key");
+  await dialog.getByRole("button", { name: "Remove key" }).click();
+  await expect(dialog.getByText("Margin encrypts your key on this device.")).toBeVisible();
 });

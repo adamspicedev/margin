@@ -1,3 +1,4 @@
+import { providerIds } from "../shared/providers.ts";
 import { useEffect, useState } from "react";
 import type { AiReviewConfig, SkillChoice } from "../shared/types.ts";
 
@@ -51,9 +52,10 @@ export const isAiReviewConfig = (value: unknown): value is AiReviewConfig =>
   typeof value === "object" &&
   value !== null &&
   "provider" in value &&
-  (value.provider === "claude" || value.provider === "codex") &&
-  "model" in value &&
-  typeof value.model === "string" &&
+  providerIds.some((id) => id === value.provider) &&
+  ("models" in value
+    ? isStringRecord(value.models)
+    : "model" in value && typeof value.model === "string") &&
   "skill" in value &&
   isSkillChoice(value.skill) &&
   "reposRoot" in value &&

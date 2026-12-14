@@ -2,7 +2,7 @@
 
 ## Set up your environment
 
-Follow the [README](README.md) to install dependencies and sign in to GitHub CLI. Use `pnpm electron:dev` for desktop work and `pnpm dev` to check the browser workflow. For AI review changes, sign in to the relevant CLI locally.
+Follow the [README](README.md) to install dependencies and sign in to GitHub CLI. Use `pnpm electron:dev` for desktop work and `pnpm dev` to check the browser workflow. For live AI reviews, configure a provider API key or sign in to the relevant CLI locally. Unit and browser tests use simulated provider responses.
 
 Before using ui-sdk, follow the [project instructions](AGENTS.md) for locating its documentation.
 

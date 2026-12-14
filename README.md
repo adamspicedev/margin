@@ -19,7 +19,7 @@
 - macOS for the desktop packaging workflow. The current package command targets Apple Silicon.
 - Node.js and pnpm. The development commands were verified with Node.js 22 and pnpm 12.
 - GitHub CLI (`gh`), signed in with an account that can access the pull requests you want to follow.
-- A local, authenticated Codex or Claude Code CLI if you want AI-assisted reviews.
+- For AI reviews, an OpenAI or Anthropic API key, or a signed-in Codex or Claude Code CLI.
 
 ## Run it
 
@@ -62,10 +62,13 @@ Open **Settings** (`⌘,` or the Settings button) to check your `gh` CLI login, 
 
 ## AI PR reviews
 
-Click **AI review** on any pull request row to review it directly inside Margin:
+Choose a provider under **Settings → AI review**. Margin uses your GitHub login to load pull requests and submit reviews. The AI provider authenticates separately.
 
-- Uses your local **Codex** or **Claude Code** CLI in read-only mode (no separate API keys).
-- Automatically checks your **Local repositories folder** (default `~/Projects`) for a matching git checkout so the AI can inspect surrounding code for context, or falls back to the GitHub PR diff alone.
+- **OpenAI API** and **Anthropic API** send PR metadata, the description, annotated diff and selected review instructions directly to the selected provider. API usage is billed to that provider account. These reviews have no tools or local checkout access.
+- On desktop, enter the provider's API key and click **Save key**. Margin encrypts the key on this device. A saved key takes priority over the environment variable. Use **Remove key** to delete it.
+- In web mode, set `OPENAI_API_KEY` or `ANTHROPIC_API_KEY` in the server environment before starting Margin. The server keeps the key out of the browser.
+- **Codex** and **Claude Code** use your local CLI login. These reviewers can inspect a matching checkout under **Local repositories folder** (default `~/Projects`). When ChatGPT rejects the inherited Codex model, Margin retries once with `--ignore-user-config`. An explicit model override is always respected.
+- Margin remembers model overrides separately for each provider. On a pull request, open **AI review → Review options** to switch providers for that review.
 - Pick **Built-in (model default)** or choose any `SKILL.md` discovered in `~/.agents/skills`, `~/.claude/skills`, `~/.codex/skills`, or browse for any `.md` skill file.
 - Click **Add to review** on the comments you want to keep (edit wording inline if needed), pick **Comment**, **Approve**, or **Request changes**, and click **Submit review to GitHub**.
 
