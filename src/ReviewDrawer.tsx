@@ -117,6 +117,7 @@ export const ReviewDrawer = (props: ReviewDrawerProps) => {
     onSubmitted,
   } = props;
 
+  const [incremental, setIncremental] = useState(false);
   const [provider, setProvider] = useState<AiProvider>(defaultConfig.provider);
   const [skill, setSkill] = useState<SkillChoice>(defaultConfig.skill);
   const [savedDefaultFeedback, setSavedDefaultFeedback] = useState(false);
@@ -129,6 +130,7 @@ export const ReviewDrawer = (props: ReviewDrawerProps) => {
   useEffect(() => {
     if (!pr) return;
     setProvider(session?.review.provider ?? defaultConfig.provider);
+    setIncremental(false);
     setSkill(defaultConfig.skill);
     setSavedDefaultFeedback(false);
     setRunError(null);
@@ -171,6 +173,10 @@ export const ReviewDrawer = (props: ReviewDrawerProps) => {
     setSubmitError(null);
     setEditingId(null);
     const res = await executeAiReview({
+      since:
+        incremental && pr.myReview?.oid && pr.myReview.oid !== pr.headOid
+          ? pr.myReview.oid
+          : undefined,
       repo: pr.repo,
       number: pr.number,
       provider,
@@ -357,6 +363,17 @@ export const ReviewDrawer = (props: ReviewDrawerProps) => {
               Review options
             </summary>
             <div className="mt-2 flex flex-wrap items-end gap-2.5">
+              {pr.myReview?.oid && pr.myReview.oid !== pr.headOid && (
+                <label>
+                  <input
+                    type="checkbox"
+                    checked={incremental}
+                    disabled={running}
+                    onChange={(e) => setIncremental(e.target.checked)}
+                  />{" "}
+                  Only changes since my review
+                </label>
+              )}
               <label className="flex flex-col gap-1 text-xs text-muted">
                 <span>Provider</span>
                 <select
@@ -449,6 +466,7 @@ export const ReviewDrawer = (props: ReviewDrawerProps) => {
               <div className="flex flex-wrap gap-1.5">
                 <span className="rounded-full border border-rule bg-sheet px-[9px] py-0.5 font-mono text-xs text-muted">
                   {providerLabels[review.provider]} · {review.skillLabel}
+                  {review.since && " · Since " + review.since.slice(0, 7)}
                 </span>
                 <span
                   className={`rounded-full border bg-sheet px-[9px] py-0.5 font-mono text-xs ${review.localRepoPath ? "border-green text-green" : "border-rule text-muted"}`}

@@ -695,7 +695,7 @@ export const runAiReview = async (
       ? { provider: req.provider, key: await getReviewKey(req.provider, saved) }
       : null;
     const [pr, localRepoPath, skillText] = await Promise.all([
-      fetchPrForReview({ repo: req.repo, number: req.number }),
+      fetchPrForReview({ repo: req.repo, number: req.number, since: req.since }),
       direct ? null : findLocalRepo(req.reposRoot, req.repo),
       req.skill.kind === "file" ? fs.readFile(req.skill.path, "utf8") : Promise.resolve(null),
     ]);
@@ -733,7 +733,12 @@ export const runAiReview = async (
         severity: c.severity,
         title: c.title,
         body: c.body,
-        diffValid: resolved.diffValid,
+        diffValid: req.since
+          ? c.side === "RIGHT" &&
+            resolved.side === "RIGHT" &&
+            resolved.line === c.line &&
+            resolved.diffValid
+          : resolved.diffValid,
       };
     });
 
@@ -745,6 +750,7 @@ export const runAiReview = async (
       skillLabel: skillName ?? "Built-in",
       localRepoPath,
       commitId: pr.commitId,
+      since: req.since,
       durationMs: Date.now() - startedAt,
     };
 

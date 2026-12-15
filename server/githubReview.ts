@@ -107,6 +107,7 @@ const readErrorText = async (res: Response) => {
 };
 
 export const fetchPrForReview = async (args: {
+  since?: string;
   repo: string;
   number: number;
 }): Promise<FetchedPrForReview> => {
@@ -128,13 +129,16 @@ export const fetchPrForReview = async (args: {
     if (batch.length < 100) break;
   }
 
+  const selected = args.since ? await compareFiles(repo, args.since, pr.head.sha) : files;
+  if (args.since && (!selected.length || selected.length >= 300))
+    throw new Error("Comparison empty or truncated. Use a full review.");
   const patchesByPath = new Map<string, ParsedPatch>();
   const sections: string[] = [];
   let charCount = 0;
   let truncatedCount = 0;
 
   // Review code files before lockfiles so huge lockfiles don't crowd out real changes.
-  const ordered = [...files].sort(
+  const ordered = [...selected].sort(
     (a, b) => Number(lockfilePattern.test(a.filename)) - Number(lockfilePattern.test(b.filename)),
   );
 
@@ -145,7 +149,7 @@ export const fetchPrForReview = async (args: {
       continue;
     }
     const parsed = parseUnifiedPatch(file.patch);
-    patchesByPath.set(file.filename, parsed);
+    if (!args.since) patchesByPath.set(file.filename, parsed);
     const block = `${header}\n${parsed.annotated}`;
     if (charCount + block.length > maxDiffChars) {
       truncatedCount += 1;
@@ -155,6 +159,13 @@ export const fetchPrForReview = async (args: {
     charCount += block.length;
   }
 
+  if (args.since) {
+    for (const file of files)
+      if (file.patch) patchesByPath.set(file.filename, parseUnifiedPatch(file.patch));
+    sections.unshift(
+      "Incremental review. Only report issues introduced by changes since " + args.since + ".",
+    );
+  }
   if (truncatedCount > 0) {
     sections.push(
       `[Diff truncated: ${truncatedCount} additional file(s) omitted to stay within prompt budget.]`,
