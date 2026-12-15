@@ -474,6 +474,21 @@ const defaultAiConfig: AiReviewConfig = {
 const aiConfigKey = "pr-monitor:ai-config";
 
 export const App = () => {
+  const [theme, setTheme] = useStored(
+    "margin:theme",
+    "system",
+    (v): v is string => v === "system" || v === "light" || v === "dark",
+  );
+  useEffect(() => {
+    const media = matchMedia("(prefers-color-scheme: dark)");
+    const apply = () => {
+      document.documentElement.dataset.theme =
+        theme === "system" ? (media.matches ? "dark" : "light") : theme;
+    };
+    apply();
+    media.addEventListener("change", apply);
+    return () => media.removeEventListener("change", apply);
+  }, [theme]);
   const [intervalMs, setIntervalMs] = useStored("pr-monitor:interval", 120_000, isNumber);
   const [hideDrafts, setHideDrafts] = useStored("pr-monitor:hide-drafts", true, isBoolean);
   const [notify, setNotify] = useStored("pr-monitor:notify", Boolean(window.prMonitor), isBoolean);
@@ -656,6 +671,8 @@ export const App = () => {
         onSubmitted={() => void refresh()}
       />
       <SettingsModal
+        theme={theme}
+        onTheme={setTheme}
         rateLimit={state.kind === "ready" ? state.dashboard.rateLimit.remaining : undefined}
         open={settingsOpen}
         trigger={settingsTrigger.current}
