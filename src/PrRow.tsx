@@ -149,6 +149,7 @@ export const PrRow = (props: {
       <button
         type="button"
         className="show-details"
+        aria-label={label + " · " + pr.title}
         data-action={reason}
         aria-expanded={expanded}
         onClick={() => {

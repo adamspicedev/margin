@@ -29,6 +29,7 @@ import {
 import { bannerWarnClass, btnClass, btnQuietClass } from "./ui.ts";
 import { useDrafts } from "./drafts.ts";
 import { useSnoozes } from "./snooze.ts";
+import { useShortcut } from "@ui-sdk/react/shortcuts";
 import { useDashboard } from "./useDashboard.ts";
 
 import { z } from "zod";
@@ -265,6 +266,28 @@ const Board = ({
       return existing === item.pr.updatedAt ? rest : { ...rest, [item.pr.id]: item.pr.updatedAt };
     });
 
+  const move = (step: number) => {
+    const rows = [...document.querySelectorAll<HTMLButtonElement>(".pr-list .show-details")];
+    const pos = rows.findIndex((el) => el.closest("article")?.contains(document.activeElement));
+    const next = rows[Math.max(0, Math.min(rows.length - 1, pos + step))];
+    next?.focus({ preventScroll: true });
+    next?.closest("article")?.scrollIntoView({ block: "nearest" });
+  };
+  useShortcut("j", () => move(1), { repeat: true, description: "Next PR" });
+  useShortcut("k", () => move(-1), { repeat: true, description: "Previous PR" });
+  useShortcut("/", () => searchInput.current?.focus(), { description: "Search pull requests" });
+  useShortcut(
+    "s",
+    () => {
+      const id = document.activeElement?.closest<HTMLElement>("article[data-pr]")?.dataset.pr;
+      if (id && !snoozes[id] && !isMutedById(id)) {
+        move(1);
+        snooze(id, "tomorrow");
+      }
+    },
+    { description: "Snooze until tomorrow" },
+  );
+  const isMutedById = (id: string) => grouped.muted.some((i) => i.pr.id === id);
   const mineAttention = grouped.mine.filter((i) => urgency(i) > 0).length;
 
   const totalCount =
@@ -625,7 +648,7 @@ const Board = ({
             })}
           </main>
           <footer className="board-footer">
-            <span>Sorted by priority, then recent activity.</span>
+            <span>J / K move · Enter details · S snooze · / search</span>
             <span>Margin</span>
           </footer>
         </div>
