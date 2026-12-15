@@ -229,10 +229,8 @@ const Board = ({
       <aside className="sidebar">
         <div className="sidebar-brand">
           <Logo />
-          <span className="app-label">PR MONITOR</span>
         </div>
         <div className="sidebar-content">
-          <p className="nav-label">Workspace</p>
           <nav aria-label="Pull request views" className="queue-nav">
             <button
               type="button"
@@ -258,15 +256,30 @@ const Board = ({
                 <span className="nav-count">{grouped[section.id].length}</span>
               </button>
             ))}
+            <button
+              className="nav-item"
+              type="button"
+              aria-current={attentionOnly ? "page" : undefined}
+              onClick={() => {
+                setAttentionOnly(!attentionOnly);
+                window.scrollTo(0, 0);
+              }}
+            >
+              <Icon name="bell" />
+              <span>Mine to action</span>
+              <span className="nav-count">{mineAttention}</span>
+            </button>
             <History />
           </nav>
-          <div className="sidebar-note">
-            <span className={`connection-dot ${error ? "connection-warning" : ""}`} />
-            <div>
-              <strong>{error ? "Sync needs attention" : "Connected to GitHub"}</strong>
-              <p>{dashboard.rateLimit.remaining.toLocaleString()} API points remaining</p>
+          {(error || dashboard.rateLimit.remaining <= 100) && (
+            <div className="sidebar-note">
+              <span className={`connection-dot ${error ? "connection-warning" : ""}`} />
+              <div>
+                <strong>{error ? "Sync needs attention" : "Connected to GitHub"}</strong>
+                <p>{dashboard.rateLimit.remaining.toLocaleString()} API points remaining</p>
+              </div>
             </div>
-          </div>
+          )}
         </div>
         <div className="sidebar-footer">
           <button
@@ -292,12 +305,10 @@ const Board = ({
 
       <div className="workspace-body">
         <header className="workspace-topbar">
-          <div className="breadcrumb">
-            <Icon name="review" size={16} />
-            <span>Pull requests</span>
-            <span className="breadcrumb-divider">/</span>
-            <strong>{currentTitle}</strong>
-          </div>
+          <h1>
+            {currentTitle === "Overview" ? "Review queue" : currentTitle}{" "}
+            <small>{matchingCount}</small>
+          </h1>
           <div className="sync-controls">
             <span className="sync-time" role="status">
               {refreshing ? "Syncing with GitHub…" : `Updated ${timeAgo(dashboard.fetchedAt)}`}
@@ -319,87 +330,6 @@ const Board = ({
         </header>
 
         <div className="board-content">
-          <header className="board-heading">
-            <div>
-              <p className="eyebrow">Review workspace</p>
-              <h1>
-                Your review queue<span className="heading-dot">.</span>
-              </h1>
-              <p className="board-description">
-                {waitingCount
-                  ? `${plural(waitingCount, "pull request")} waiting on you. Pick up where you left off.`
-                  : "You're all caught up. No pull requests are waiting on you."}
-              </p>
-            </div>
-            <div className="queue-mark" aria-hidden="true">
-              <Icon name="review" size={30} />
-            </div>
-          </header>
-
-          <div className="queue-summary" aria-label="Queue summary">
-            <button
-              type="button"
-              className="summary-item summary-waiting"
-              aria-pressed={selectedSection === "waiting" && !attentionOnly}
-              onClick={() =>
-                selectSection(selectedSection === "waiting" && !attentionOnly ? "all" : "waiting")
-              }
-            >
-              <span className="summary-icon">
-                <Icon name="inbox" size={19} />
-              </span>
-              <span className="summary-copy">
-                <span>Waiting on you</span>
-                <strong>
-                  {grouped.waiting.length}
-                  <small>to review or reply</small>
-                </strong>
-              </span>
-              <Icon name="arrow" size={16} className="summary-arrow" />
-            </button>
-            <button
-              type="button"
-              className="summary-item summary-changed"
-              aria-pressed={selectedSection === "changed" && !attentionOnly}
-              onClick={() =>
-                selectSection(selectedSection === "changed" && !attentionOnly ? "all" : "changed")
-              }
-            >
-              <span className="summary-icon">
-                <Icon name="changed" size={19} />
-              </span>
-              <span className="summary-copy">
-                <span>New activity</span>
-                <strong>
-                  {grouped.changed.length}
-                  <small>since your review</small>
-                </strong>
-              </span>
-              <Icon name="arrow" size={16} className="summary-arrow" />
-            </button>
-            <button
-              type="button"
-              className="summary-item summary-mine"
-              aria-pressed={attentionOnly}
-              onClick={() => {
-                setAttentionOnly((active) => !active);
-                window.scrollTo({ top: 0 });
-              }}
-            >
-              <span className="summary-icon">
-                <Icon name="review" size={19} />
-              </span>
-              <span className="summary-copy">
-                <span>Yours needing attention</span>
-                <strong>
-                  {mineAttention}
-                  <small>of {grouped.mine.length} open</small>
-                </strong>
-              </span>
-              <Icon name="arrow" size={16} className="summary-arrow" />
-            </button>
-          </div>
-
           <div className="board-toolbar">
             <div className="search-field">
               <Icon name="search" size={17} />
@@ -726,6 +656,7 @@ export const App = () => {
         onSubmitted={() => void refresh()}
       />
       <SettingsModal
+        rateLimit={state.kind === "ready" ? state.dashboard.rateLimit.remaining : undefined}
         open={settingsOpen}
         trigger={settingsTrigger.current}
         onClose={() => setSettingsOpen(false)}
