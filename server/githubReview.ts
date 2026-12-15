@@ -269,6 +269,13 @@ export const submitPullRequestReview = async (
   }
 
   try {
+    const current = await githubRest({ path: `/repos/${req.repo}/pulls/${req.number}` });
+    if (!current.ok) throw new Error("Cannot verify the latest PR commit. Refresh and try again.");
+    const { head, state } = z
+      .object({ head: z.object({ sha: z.string() }), state: z.string() })
+      .parse(await current.json());
+    if (state !== "open" || head.sha !== req.commitId)
+      throw new Error("This PR changed or closed. Refresh and review the latest commit.");
     const res = await githubRest({
       path: `/repos/${req.repo}/pulls/${req.number}/reviews`,
       method: "POST",

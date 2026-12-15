@@ -286,6 +286,11 @@ test("only selected findings are sent to GitHub, against the reviewed commit", a
   await dialog.getByRole("button", { name: "Run AI review" }).click();
   await expect(dialog.getByText("Preserve centre-local dates")).toBeVisible();
   await dialog.getByRole("button", { name: "Add to review", exact: true }).first().click();
+  await expect(dialog.getByRole("button", { name: "Comment", exact: true })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  await dialog.getByRole("button", { name: "Request changes", exact: true }).click();
   const submit = dialog.getByRole("button", { name: "Submit review to GitHub" });
   await expect(submit).toBeInViewport();
   await expect(submit).toBeEnabled();
@@ -297,6 +302,7 @@ test("only selected findings are sent to GitHub, against the reviewed commit", a
     "href",
     reviewUrl,
   );
+  await expect(submit).toHaveCount(0);
   expect(submitted).toMatchObject({
     repo: "example/margin",
     number: 42,
