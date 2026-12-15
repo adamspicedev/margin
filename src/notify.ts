@@ -87,11 +87,31 @@ export const diffAndNotify = (args: {
     const eligible = fresh.filter(
       (c) => !args.rules || allows(args.rules, c.item.pr.repo, category(c.item, c.alert.key)),
     );
-    eligible.slice(0, maxIndividual).forEach((c) => show(c.alert, c.url, c.alert.key));
-    if (eligible.length > maxIndividual) {
+    const byPr = new Map<string, typeof eligible>();
+    for (const event of eligible) {
+      const events = byPr.get(event.item.pr.id) ?? [];
+      events.push(event);
+      byPr.set(event.item.pr.id, events);
+    }
+    const groups = [...byPr.values()];
+    for (const group of groups.slice(0, maxIndividual)) {
+      const first = group[0]!;
+      const { repo, number, id } = first.item.pr;
+      show(
+        group.length === 1
+          ? first.alert
+          : {
+              title: `${group.length} updates · ${repo}#${number}`,
+              body: group.map((c) => c.alert.title.split(" · ")[0]).join(", "),
+            },
+        first.url,
+        id,
+      );
+    }
+    if (groups.length > maxIndividual) {
       show(
         {
-          title: `${eligible.length - maxIndividual} more updates`,
+          title: `${groups.length - maxIndividual} more updates`,
           body: "Open Margin to see them all.",
         },
         null,
