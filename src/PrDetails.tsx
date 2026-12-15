@@ -8,9 +8,11 @@ async function load(input: DetailsInput): Promise<Details> {
   if (!response.ok) throw new Error(data.error);
   return data;
 }
-export function PrDetails({ pr }: { pr: PullRequest }) {
-  const [delta, setDelta] = useState(false);
-  const since = delta ? pr.myReview?.oid : null;
+export function PrDetails({ pr, compare }: { pr: PullRequest; compare: boolean }) {
+  const [delta, setDelta] = useState(
+    compare && !!pr.myReview?.oid && pr.myReview.oid !== pr.headOid,
+  );
+  const since = delta && pr.myReview?.oid !== pr.headOid ? pr.myReview?.oid : null;
   const [data, setData] = useState<Details>();
   const [error, setError] = useState("");
   const { repo, number, headOid: head } = pr;
@@ -38,7 +40,14 @@ export function PrDetails({ pr }: { pr: PullRequest }) {
         </label>
       )}
       {!data ? (
-        <p role="status">{error || "Loading pull request…"}</p>
+        <p role="status">
+          {error || "Loading pull request…"}
+          {error && since && (
+            <button className="ui-button" onClick={() => setDelta(false)}>
+              Show full diff
+            </button>
+          )}
+        </p>
       ) : (
         <>
           {data.incomplete && (

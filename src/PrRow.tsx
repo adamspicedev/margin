@@ -56,6 +56,7 @@ const ReviewerChip = ({ reviewer }: { reviewer: Reviewer }) => {
 
 export const PrRow = (props: {
   item: Item;
+  action: string;
   isNew: boolean;
   markRead: () => void;
   muted: boolean;
@@ -70,7 +71,10 @@ export const PrRow = (props: {
   const { pr, reasons, bucket } = props.item;
   const trigger = useRef<HTMLButtonElement>(null);
   const [copy, setCopy] = useState("");
-  const reason = reasons[0]?.kind;
+  const reason =
+    reasons.find((r) => r.kind === props.action)?.kind ??
+    reasons.find((r) => r.kind !== "new-commits")?.kind ??
+    reasons[0]?.kind;
   const label = reason
     ? {
         "review-requested": "Review",
@@ -186,6 +190,7 @@ export const PrRow = (props: {
           <MenuItem
             value="open"
             onSelect={() => {
+              props.markRead();
               window.open(pr.url, "_blank", "noopener,noreferrer");
             }}
           >
@@ -247,7 +252,11 @@ export const PrRow = (props: {
               <ReviewerChip key={r.kind === "user" ? r.login : "@" + r.name} reviewer={r} />
             ))}
           </div>
-          <PrDetails key={pr.headOid} pr={pr} />
+          <PrDetails
+            compare={reason === "new-commits" || reason === "re-review-requested"}
+            key={pr.headOid}
+            pr={pr}
+          />
         </div>
       )}
     </article>

@@ -175,12 +175,28 @@ const Board = ({
     {},
     isStringRecord,
   );
-  const { snoozes, snooze, undo } = useSnoozes(dashboard);
+
   const [unread, setUnread] = useStored<string[]>(
     "margin:unread:" + dashboard.viewer.login,
     [],
     isStringArray,
   );
+  const onWake = useCallback(
+    ({ pr }: Item, ci: boolean) => {
+      setUnread((prev) => [...new Set([...prev, pr.id])]);
+      if (notify && allows(rules, pr.repo, "snooze"))
+        show(
+          {
+            title: (ci ? "Checks passed" : "Snooze ended") + " · " + pr.repo + " #" + pr.number,
+            body: pr.title,
+          },
+          pr.url,
+          pr.id,
+        );
+    },
+    [setUnread, notify, rules],
+  );
+  const { snoozes, snooze, undo } = useSnoozes(dashboard, onWake);
   const freshIds = new Set(unread);
   const markRead = (id: string) => setUnread((ids) => ids.filter((value) => value !== id));
   const lastFetched = useRef<string | null>(null);
@@ -652,6 +668,7 @@ const Board = ({
                       <PrRow
                         key={item.pr.id}
                         item={item}
+                        action={action}
                         markRead={() => markRead(item.pr.id)}
                         isNew={freshIds.has(item.pr.id)}
                         snoozed={snoozes[item.pr.id]}
@@ -861,6 +878,7 @@ export const App = () => {
       )}
       {state.kind === "ready" && loaded && (
         <Board
+          key={viewer}
           dashboard={state.dashboard}
           refreshing={state.refreshing}
           onRefresh={refresh}

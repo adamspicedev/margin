@@ -10,6 +10,7 @@ export const labels = {
   conflict: "Merge conflicts",
   ready: "Ready to merge",
   commits: "New commits",
+  snooze: "Snooze reminders",
   ai: "AI review results",
 };
 type Category = keyof typeof labels;
