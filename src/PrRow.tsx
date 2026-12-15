@@ -216,7 +216,7 @@ export const PrRow = (props: {
                   status("Preparing checkout…");
                   void window.prMonitor
                     ?.openCheckout({ repo: pr.repo, number: pr.number, head: pr.headOid, target })
-                    .then(() => status("Opened in " + target))
+                    .then((ok) => status(ok ? "Opened in " + target : ""))
                     .catch(() =>
                       status(
                         "Could not open checkout. Check the app, GitHub access and PR commit.",

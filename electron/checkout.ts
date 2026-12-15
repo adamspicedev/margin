@@ -52,5 +52,6 @@ export async function prepareCheckout(input: unknown, root: string) {
   }
   if ((await git(folder, "rev-parse", "HEAD")).stdout.trim() !== head)
     throw new Error("Checkout has changed.");
-  return { folder, target };
+  const dirty = Boolean((await git(folder, "status", "--porcelain")).stdout.trim());
+  return { folder, target, dirty };
 }

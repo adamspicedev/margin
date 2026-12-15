@@ -101,6 +101,10 @@ const buildMenu = () => {
       label: "View",
       submenu: [
         {
+          label: "Show Local Checkouts",
+          click: () => shell.showItemInFolder(path.join(app.getPath("userData"), "Checkouts")),
+        },
+        {
           label: "Refresh Pull Requests",
           accelerator: "CmdOrCtrl+R",
           click: () => sendToRenderer("menu:refresh"),
@@ -197,11 +201,22 @@ ipcMain.handle("dashboard:fetch", async (_event, force: boolean): Promise<Dashbo
 
 ipcMain.handle("queue:details", (_event, input: unknown) => fetchDetails(input));
 ipcMain.handle("checkout:open", async (_event, input: unknown) => {
-  const { target, folder } = await prepareCheckout(
+  const { target, folder, dirty } = await prepareCheckout(
     input,
     path.join(app.getPath("userData"), "Checkouts"),
   );
+  if (dirty) {
+    const { response } = await dialog.showMessageBox({
+      message: "This checkout contains local changes",
+      detail: "Files may differ from the pull request. Your edits will be kept.",
+      buttons: ["Open anyway", "Cancel"],
+      defaultId: 1,
+      cancelId: 1,
+    });
+    if (response !== 0) return false;
+  }
   await execFileAsync("/usr/bin/open", ["-a", target, folder]);
+  return true;
 });
 ipcMain.handle("queue:history", (_event, query: string) => fetchHistory(query));
 ipcMain.handle("auth:status", () => getAuthStatus());
@@ -379,7 +394,10 @@ void app.whenReady().then(() => {
       updateTray([], 0);
     }
   }
-  if (isMac && app.isPackaged) startUpdates();
+  if (isMac && app.isPackaged)
+    startUpdates(() => {
+      isQuitting = true;
+    });
   buildMenu();
   createWindow();
 });
