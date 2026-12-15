@@ -1442,3 +1442,35 @@ select {
 :root[data-theme="dark"] .bg-ink\/36 {
   background: #0008;
 }
+.board-toolbar {
+  justify-content: flex-start;
+  gap: 9px;
+  flex-wrap: wrap;
+}
+.queue-filter {
+  border-radius: 6px;
+  border: 1px solid var(--color-rule);
+  background: var(--color-sheet);
+  padding: 8px;
+  font-size: 13px;
+  max-width: min(200px, 46%);
+  min-width: 0;
+  height: 36px;
+}
+.toolbar-meta {
+  margin-left: auto;
+}
+@media (min-width: 761px) and (max-width: 1100px) {
+  .search-field {
+    width: 190px;
+  }
+  .queue-filter {
+    max-width: 132px;
+  }
+}
+@media (max-width: 760px) {
+  .toolbar-meta {
+    width: auto;
+    min-height: 0;
+  }
+}
