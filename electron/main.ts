@@ -1,3 +1,4 @@
+import { startUpdates, checkUpdates } from "./updates.ts";
 import { prepareCheckout } from "./checkout.ts";
 import { savedKeys, setReviewKey } from "./reviewKeys.ts";
 import {
@@ -61,6 +62,11 @@ const buildMenu = () => {
             label: "Margin",
             submenu: [
               { role: "about", label: "About Margin" },
+              {
+                label: "Check for Updates…",
+                enabled: app.isPackaged,
+                click: () => checkUpdates(true),
+              },
               { type: "separator" },
               {
                 label: "Settings…",
@@ -373,6 +379,7 @@ void app.whenReady().then(() => {
       updateTray([], 0);
     }
   }
+  if (isMac && app.isPackaged) startUpdates();
   buildMenu();
   createWindow();
 });
