@@ -368,7 +368,7 @@ export const ReviewDrawer = (props: ReviewDrawerProps) => {
     >
       <DialogBackdrop className="bg-ink/32 backdrop-blur-[3px]" />
       <DialogContent
-        className="inset-y-0 right-0 left-auto m-0 flex h-dvh max-h-none w-full max-w-[740px] flex-col gap-0 overflow-hidden rounded-none border-0 border-l border-rule bg-paper p-0 text-ink shadow-[-16px_0_48px_rgba(23,32,42,0.22)]"
+        className="review-panel inset-y-0 right-0 left-auto m-0 flex h-dvh max-h-none w-full max-w-[740px] flex-col gap-0 overflow-hidden rounded-none border-0 border-l border-rule bg-paper p-0 text-ink shadow-[-16px_0_48px_rgba(23,32,42,0.22)]"
         initialFocus="content"
         finalFocus={() => props.trigger}
       >

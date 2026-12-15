@@ -54,14 +54,14 @@ const sections: {
   {
     id: "changed",
     title: "Changed since your review",
-    shortTitle: "New activity",
+    shortTitle: "Since review",
     icon: "changed",
     description: "Pull requests that have moved on since you last reviewed.",
   },
   {
     id: "mine",
     title: "Your pull requests",
-    shortTitle: "Your pull requests",
+    shortTitle: "Your PRs",
     icon: "review",
     description: "Keep track of feedback, checks, and what’s ready to merge.",
   },
@@ -380,7 +380,7 @@ const Board = ({
               }}
             >
               <Icon name="bell" />
-              <span>Mine to action</span>
+              <span>Needs my attention</span>
               <span className="nav-count">{mineAttention}</span>
             </button>
             <History />
