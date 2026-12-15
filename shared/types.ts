@@ -169,6 +169,7 @@ export interface AiReviewComment {
 }
 
 export interface AiReviewRequest {
+  since?: string;
   repo: string;
   number: number;
   provider: AiProvider;
@@ -178,6 +179,7 @@ export interface AiReviewRequest {
 }
 
 export interface AiReviewOutput {
+  since?: string;
   summary: string;
   recommendedVerdict: ReviewEvent;
   comments: AiReviewComment[];

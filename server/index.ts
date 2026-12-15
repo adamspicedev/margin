@@ -48,6 +48,10 @@ app.post("/api/auth/reset", (c) => {
 });
 
 const aiReviewRequestSchema = z.object({
+  since: z
+    .string()
+    .regex(/^[a-f0-9]{40}$/)
+    .optional(),
   repo: z.string(),
   number: z.number(),
   provider: z.enum(providerIds),
