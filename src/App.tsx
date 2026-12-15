@@ -210,6 +210,7 @@ const Board = ({
       items: dashboard.items,
       enabled: notify,
       rules,
+      partial: !!dashboard.truncated.length,
       viewer: dashboard.viewer.login,
       isMuted: (item) => isMuted(item) || !!snoozes[item.pr.id],
     });

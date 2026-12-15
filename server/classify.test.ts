@@ -233,3 +233,12 @@ describe("sinceReview", () => {
     });
   });
 });
+
+it("distinguishes team and direct requests at the same commit", () => {
+  const node = makeNode();
+  const team = classify({ node, viewer, requested: true });
+  node.reviewRequests.nodes.push({ requestedReviewer: { __typename: "User", login: viewer } });
+  const direct = classify({ node, viewer, requested: true });
+  expect(team.alerts[0]?.key).toBe("pr1:requested:team");
+  expect(direct.alerts[0]?.key).toBe("pr1:requested:direct");
+});

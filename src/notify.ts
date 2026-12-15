@@ -58,6 +58,7 @@ export const sendTestNotification = async (): Promise<
 export const diffAndNotify = (args: {
   items: Item[];
   rules?: Rules;
+  partial?: boolean;
   viewer?: string;
   enabled: boolean;
   isMuted: (item: Item) => boolean;
@@ -71,10 +72,9 @@ export const diffAndNotify = (args: {
     null,
     (v): v is string[] | null => v === null || isStringArray(v),
   );
-  writeStored(
-    key,
-    current.map((c) => c.alert.key),
-  );
+  writeStored(key, [
+    ...new Set([...(args.partial ? (stored ?? []) : []), ...current.map((c) => c.alert.key)]),
+  ]);
 
   if (stored === null) return [];
   const seen = new Set(stored);
