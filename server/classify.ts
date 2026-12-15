@@ -306,7 +306,15 @@ export const classify = (args: { node: PrNode; viewer: string; requested: boolea
   const reasons = mine
     ? authorReasons({ node, pr, viewer })
     : reviewerReasons({ node, pr, viewer, requested });
-  return { pr, bucket: toBucket({ mine, reasons }), reasons, alerts: toAlerts({ pr, reasons }) };
+  return {
+    teamRequest:
+      requested &&
+      !pr.reviewers.some((r) => r.kind === "user" && r.login === viewer && r.state === "REQUESTED"),
+    pr,
+    bucket: toBucket({ mine, reasons }),
+    reasons,
+    alerts: toAlerts({ pr, reasons }),
+  };
 };
 
 export const buildItems = (data: DashboardData) => {
