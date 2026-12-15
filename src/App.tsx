@@ -9,7 +9,7 @@ import type {
   Reason,
 } from "../shared/types.ts";
 import { fetchAiCapabilities } from "./aiClient.ts";
-import { plural, timeAgo } from "./format.ts";
+import { timeAgo } from "./format.ts";
 import { Icon, type IconName } from "./Icon.tsx";
 import { History } from "./History.tsx";
 import { Logo } from "./Logo.tsx";
@@ -131,6 +131,9 @@ const Board = ({
   notify,
   hasTitlebar,
 }: BoardProps) => {
+  const [repo, setRepo] = useState("");
+  const [action, setAction] = useState("");
+  const repositories = [...new Set(dashboard.items.map((i) => i.pr.repo))].sort();
   const [query, setQuery] = useState("");
   const [attentionOnly, setAttentionOnly] = useState(false);
   const [selectedSection, setSelectedSection] = useState<SectionId | "all">("all");
@@ -180,7 +183,12 @@ const Board = ({
     return groups;
   }, [dashboard.items, hideDrafts, mutes]);
 
-  const isFiltering = query.trim().length > 0;
+  const isFiltering = Boolean(query.trim() || repo || action);
+  const clearFilters = () => {
+    setQuery("");
+    setRepo("");
+    setAction("");
+  };
   const visibleSections = sections
     .filter(({ id }) =>
       attentionOnly ? id === "mine" : selectedSection === "all" || id === selectedSection,
@@ -188,7 +196,14 @@ const Board = ({
     .map((section) => ({
       ...section,
       items: grouped[section.id].filter(
-        (item) => (!attentionOnly || urgency(item) > 0) && matches(item, query),
+        (item) =>
+          (!attentionOnly || urgency(item) > 0) &&
+          matches(item, query) &&
+          (!repo || item.pr.repo === repo) &&
+          (!action ||
+            (action === "small"
+              ? item.pr.additions + item.pr.deletions <= 100
+              : item.reasons.some((r) => r.kind === action))),
       ),
     }));
   const mineLimit = dashboard.truncated.find(({ search }) => search === "mine");
@@ -341,7 +356,7 @@ const Board = ({
                 onChange={(event) => setQuery(event.target.value)}
                 aria-label="Filter pull requests"
               />
-              {isFiltering && (
+              {query && (
                 <button
                   type="button"
                   aria-label="Clear search"
@@ -354,13 +369,46 @@ const Board = ({
                 </button>
               )}
             </div>
+            <select
+              className="queue-filter"
+              aria-label="Repository"
+              value={repo}
+              onChange={(e) => setRepo(e.target.value)}
+            >
+              <option value="">All repositories</option>
+              {repo && !repositories.includes(repo) && <option>{repo}</option>}
+              {repositories.map((r) => (
+                <option key={r}>{r}</option>
+              ))}
+            </select>
+            <select
+              className="queue-filter"
+              aria-label="Action"
+              value={action}
+              onChange={(e) => setAction(e.target.value)}
+            >
+              <option value="">All actions</option>
+              <option value="review-requested">First review</option>
+              <option value="re-review-requested">Review again</option>
+              <option value="replies-waiting">Reply</option>
+              <option value="new-commits">Compare</option>
+              <option value="unanswered-comments">Unanswered</option>
+              <option value="changes-requested">Changes requested</option>
+              <option value="checks-failing">Fix checks</option>
+              <option value="merge-conflict">Conflicts</option>
+              <option value="ready-to-merge">Ready to merge</option>
+              <option value="small">Small · ≤100 lines</option>
+            </select>
             <div className="toolbar-meta">
-              <span role="status">
-                {plural(matchingCount, "pull request")}
-                {isFiltering ? " found" : ""}
-              </span>
-              {(selectedSection !== "all" || attentionOnly) && (
-                <button type="button" className="clear-filter" onClick={() => selectSection("all")}>
+              {(selectedSection !== "all" || attentionOnly || isFiltering) && (
+                <button
+                  type="button"
+                  className="clear-filter"
+                  onClick={() => {
+                    clearFilters();
+                    selectSection("all");
+                  }}
+                >
                   Show all
                   <Icon name="close" size={13} />
                 </button>
@@ -405,11 +453,11 @@ const Board = ({
                     type="button"
                     className={btnQuietClass}
                     onClick={() => {
-                      setQuery("");
+                      clearFilters();
                       searchInput.current?.focus();
                     }}
                   >
-                    Clear search
+                    Clear filters
                   </button>
                 )}
               </div>
