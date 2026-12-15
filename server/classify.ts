@@ -128,19 +128,24 @@ const describeSince = (since: SinceReview) =>
       ? "updated since review (commit history incomplete)"
       : `rebased or force-pushed since your review`;
 
-const toAlerts = (args: { pr: PullRequest; reasons: Reason[] }): Alert[] => {
+const toAlerts = (args: { pr: PullRequest; reasons: Reason[]; teamRequest: boolean }): Alert[] => {
   const { pr, reasons } = args;
+  const scope = args.teamRequest ? "team" : "direct";
   const title = `${pr.repo}#${pr.number}`;
   return reasons.flatMap((reason): Alert[] => {
     switch (reason.kind) {
       case "review-requested":
         return [
-          { key: `${pr.id}:requested`, title: `Review requested · ${title}`, body: pr.title },
+          {
+            key: `${pr.id}:requested:${scope}`,
+            title: `Review requested · ${title}`,
+            body: pr.title,
+          },
         ];
       case "re-review-requested":
         return [
           {
-            key: `${pr.id}:rereview:${pr.headOid}`,
+            key: `${pr.id}:rereview:${scope}:${pr.headOid}`,
             title: `Re-review requested · ${title}`,
             body: pr.title,
           },
@@ -306,14 +311,15 @@ export const classify = (args: { node: PrNode; viewer: string; requested: boolea
   const reasons = mine
     ? authorReasons({ node, pr, viewer })
     : reviewerReasons({ node, pr, viewer, requested });
+  const teamRequest =
+    requested &&
+    !pr.reviewers.some((r) => r.kind === "user" && r.login === viewer && r.state === "REQUESTED");
   return {
-    teamRequest:
-      requested &&
-      !pr.reviewers.some((r) => r.kind === "user" && r.login === viewer && r.state === "REQUESTED"),
+    teamRequest,
     pr,
     bucket: toBucket({ mine, reasons }),
     reasons,
-    alerts: toAlerts({ pr, reasons }),
+    alerts: toAlerts({ pr, reasons, teamRequest }),
   };
 };
 
