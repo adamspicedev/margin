@@ -71,6 +71,7 @@ const toMyReview = (node: PrNode): MyReview | null => {
 export const sinceReview = (args: {
   review: MyReview;
   headOid: string;
+  totalCommits?: number;
   commits: PullRequest["recentCommits"];
 }): SinceReview => {
   const { review, headOid, commits } = args;
@@ -79,7 +80,10 @@ export const sinceReview = (args: {
   if (index >= 0) return { kind: "exact", newCommits: commits.length - 1 - index };
   const reviewedAt = Date.parse(review.submittedAt);
   return {
-    kind: "rewritten",
+    kind:
+      !review.oid || (args.totalCommits ?? commits.length) > commits.length
+        ? "unknown"
+        : "rewritten",
     newCommits: Math.max(1, commits.filter((c) => Date.parse(c.committedAt) > reviewedAt).length),
   };
 };
@@ -117,7 +121,9 @@ const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
 const describeSince = (since: SinceReview) =>
   since.kind === "exact"
     ? `${plural(since.newCommits, "new commit")} since your review`
-    : `rebased or force-pushed since your review`;
+    : since.kind === "unknown"
+      ? "updated since review (commit history incomplete)"
+      : `rebased or force-pushed since your review`;
 
 const toAlerts = (args: { pr: PullRequest; reasons: Reason[] }): Alert[] => {
   const { pr, reasons } = args;
@@ -206,7 +212,12 @@ const reviewerReasons = (args: {
   const teams = pr.reviewers.flatMap((r) => (r.kind === "team" ? [r.name] : []));
   const review = pr.myReview;
   const since = review
-    ? sinceReview({ review, headOid: pr.headOid, commits: pr.recentCommits })
+    ? sinceReview({
+        review,
+        headOid: pr.headOid,
+        commits: pr.recentCommits,
+        totalCommits: pr.totalCommits,
+      })
     : null;
 
   if ((requested || directlyRequested) && review && since) {
@@ -250,6 +261,11 @@ const authorReasons = (args: { node: PrNode; pr: PullRequest; viewer: string }):
   const checksOk = pr.checks === "SUCCESS" || pr.checks === "NONE";
   if (
     approved &&
+    node.mergeStateStatus === "CLEAN" &&
+    (node.reviewDecision === "APPROVED" || node.reviewDecision === null) &&
+    node.reviewThreads.totalCount === node.reviewThreads.nodes.length &&
+    !pr.unresolvedThreads &&
+    !pr.reviewers.some((r) => r.state === "REQUESTED") &&
     !changesBy.length &&
     !threads.length &&
     checksOk &&

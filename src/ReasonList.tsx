@@ -6,7 +6,9 @@ const describeSince = (since: SinceReview) =>
     ? since.newCommits === 0
       ? "no new commits"
       : `${plural(since.newCommits, "new commit")}`
-    : "branch rewritten";
+    : since.kind === "unknown"
+      ? "reviewed commit unavailable"
+      : "branch rewritten";
 
 type Tone = "act" | "info" | "warn" | "good";
 
