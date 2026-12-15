@@ -48,6 +48,9 @@ export interface FetchedPrForReview {
   changedFiles: number;
   patchesByPath: Map<string, ParsedPatch>;
   annotatedDiff: string;
+  included: Map<string, ParsedPatch>;
+  omitted: string[];
+  unloaded: number;
 }
 
 export const githubRest = async (args: {
@@ -134,6 +137,8 @@ export const fetchPrForReview = async (args: {
     throw new Error("Comparison empty or truncated. Use a full review.");
   const patchesByPath = new Map<string, ParsedPatch>();
   const sections: string[] = [];
+  const included = new Map<string, ParsedPatch>();
+  const omitted: string[] = [];
   let charCount = 0;
   let truncatedCount = 0;
 
@@ -145,6 +150,7 @@ export const fetchPrForReview = async (args: {
   for (const file of ordered) {
     const header = `=== ${file.filename} (${file.status}, +${file.additions}/-${file.deletions}) ===`;
     if (!file.patch) {
+      omitted.push(file.filename);
       sections.push(`${header}\n[binary or diff omitted by GitHub]`);
       continue;
     }
@@ -152,9 +158,11 @@ export const fetchPrForReview = async (args: {
     if (!args.since) patchesByPath.set(file.filename, parsed);
     const block = `${header}\n${parsed.annotated}`;
     if (charCount + block.length > maxDiffChars) {
+      omitted.push(file.filename);
       truncatedCount += 1;
       continue;
     }
+    included.set(file.filename, parsed);
     sections.push(block);
     charCount += block.length;
   }
@@ -185,6 +193,9 @@ export const fetchPrForReview = async (args: {
     deletions: pr.deletions,
     changedFiles: pr.changed_files,
     patchesByPath,
+    included,
+    omitted,
+    unloaded: args.since ? 0 : Math.max(0, pr.changed_files - files.length),
     annotatedDiff: sections.join("\n\n"),
   };
 };

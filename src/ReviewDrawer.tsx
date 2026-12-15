@@ -484,6 +484,23 @@ export const ReviewDrawer = (props: ReviewDrawerProps) => {
                 </span>
               </div>
 
+              {review.coverage && (
+                <details className="text-xs text-muted">
+                  <summary className="cursor-pointer">
+                    Diff sent · {review.coverage.included.length} files included ·{" "}
+                    {review.coverage.omitted.length + review.coverage.unloaded} omitted
+                  </summary>
+                  <p className="break-all">{review.coverage.included.join(", ")}</p>
+                  {review.coverage.omitted.length > 0 && (
+                    <p className="text-amber-ink break-all">
+                      Omitted · {review.coverage.omitted.join(", ")}
+                    </p>
+                  )}
+                  {review.coverage.unloaded > 0 && (
+                    <p>{review.coverage.unloaded} files exceeded the download limit.</p>
+                  )}
+                </details>
+              )}
               <section className="rounded-lg border border-rule bg-sheet px-4 py-3.5">
                 <div className="flex items-center justify-between gap-3">
                   <span
@@ -572,6 +589,12 @@ export const ReviewDrawer = (props: ReviewDrawerProps) => {
                           </div>
                         </div>
 
+                        {comment.snippet && (
+                          <details className="my-2 text-xs">
+                            <summary className="cursor-pointer text-blue-ink">Show code</summary>
+                            <pre className="diff-preview">{comment.snippet}</pre>
+                          </details>
+                        )}
                         {isEditing ? (
                           <div className="mt-2.5 flex flex-col gap-2">
                             <input

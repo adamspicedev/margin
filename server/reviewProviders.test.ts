@@ -89,7 +89,8 @@ describe("direct API reviews", () => {
           provider: "openai",
           commitId: "reviewed",
           localRepoPath: null,
-          comments: [{ diffValid: true }],
+          coverage: { included: ["file.ts"], omitted: [], unloaded: 0 },
+          comments: [{ diffValid: true, snippet: expect.stringContaining("R1 +new") }],
         },
       });
       expect(saved.read).toHaveBeenCalledWith("openai");
