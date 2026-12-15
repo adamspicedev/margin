@@ -30,6 +30,7 @@ import {
   pickSkillFile,
   postReviewToGitHub,
 } from "./aiClient.ts";
+import { buildReviewPayload } from "../shared/reviewPayload.ts";
 import { plural } from "./format.ts";
 import { Icon } from "./Icon.tsx";
 import { SkillCombobox } from "./SkillCombobox.tsx";
@@ -277,32 +278,34 @@ export const ReviewDrawer = (props: ReviewDrawerProps) => {
     });
   };
 
+  const stagedComments = (review?.comments ?? [])
+    .filter((c) => stagedSet.has(c.id))
+    .map((c) => {
+      const edited = edits[c.id];
+      return {
+        path: c.path,
+        line: c.line,
+        side: c.side,
+        title: edited?.title ?? c.title,
+        body: edited?.body ?? c.body,
+        diffValid: c.diffValid,
+      };
+    });
+
+  const request = {
+    repo: pr.repo,
+    number: pr.number,
+    commitId: review?.commitId ?? "",
+    event: verdict,
+    body: summaryBody,
+    comments: stagedComments,
+  };
+  const preview = buildReviewPayload(request);
   const handleSubmit = async () => {
-    if (!review) return;
+    if (!canSubmit) return;
     setSubmitting(true);
     setSubmitError(null);
-    const stagedComments = review.comments
-      .filter((c) => stagedSet.has(c.id))
-      .map((c) => {
-        const edited = edits[c.id];
-        return {
-          path: c.path,
-          line: c.line,
-          side: c.side,
-          title: edited?.title ?? c.title,
-          body: edited?.body ?? c.body,
-          diffValid: c.diffValid,
-        };
-      });
-
-    const result = await postReviewToGitHub({
-      repo: pr.repo,
-      number: pr.number,
-      commitId: review.commitId,
-      event: verdict,
-      body: summaryBody,
-      comments: stagedComments,
-    }).catch(() => ({
+    const result = await postReviewToGitHub(request).catch(() => ({
       ok: false as const,
       error: "Could not confirm submission. Check GitHub before retrying.",
     }));
@@ -708,6 +711,26 @@ export const ReviewDrawer = (props: ReviewDrawerProps) => {
                     New commits arrived. Re-run the review before submitting.
                   </p>
                 )}
+                <details className="text-xs">
+                  <summary className="cursor-pointer font-semibold text-blue-ink">
+                    Preview GitHub review
+                  </summary>
+                  <div className="max-h-[24dvh] overflow-auto p-2 whitespace-pre-wrap break-words">
+                    <strong>
+                      {verdictLabel[verdict]} · {preview.commit_id.slice(0, 7)}
+                    </strong>
+                    <p>{preview.body}</p>
+                    {preview.comments.map((c, i) => (
+                      <p key={session?.stagedIds[i] ?? c.path}>
+                        <strong>
+                          {c.path}:{c.line} ({c.side})
+                        </strong>
+                        {"\n"}
+                        {c.body}
+                      </p>
+                    ))}
+                  </div>
+                </details>
                 {submitError && <p className={bannerErrorClass}>{submitError}</p>}
 
                 <div>
