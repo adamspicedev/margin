@@ -8,6 +8,7 @@ import {
   nativeImage,
   Notification,
   shell,
+  Tray,
 } from "electron";
 import type { MenuItemConstructorOptions } from "electron";
 import { execFile } from "node:child_process";
@@ -310,6 +311,33 @@ ipcMain.on("badge:set", (_event, count: number) => {
   }
 });
 
+let tray: Tray | undefined;
+function updateTray(items: { title: string; url: string }[], count: number) {
+  if (!tray) return;
+  tray.setTitle(count ? String(count) : "");
+  tray.setToolTip(`Margin · ${count} waiting for you`);
+  tray.setContextMenu(
+    Menu.buildFromTemplate([
+      { label: "Open Margin", click: showWindow },
+      { type: "separator" },
+      { label: count ? `${count} waiting on you` : "No reviews waiting", enabled: false },
+      ...items
+        .slice(0, 8)
+        .filter((i) => i.url.startsWith("https://github.com/"))
+        .map((i) => ({
+          label: i.title.replace(/[\r\n]/g, " ").slice(0, 90),
+          click: () => {
+            void shell.openExternal(i.url);
+          },
+        })),
+      { type: "separator" },
+      { label: "Refresh", click: () => mainWindow?.webContents.send("menu:refresh") },
+      { label: "Settings…", click: () => sendToRenderer("menu:open-settings") },
+      { role: "quit" },
+    ]),
+  );
+}
+ipcMain.on("tray:update", (_event, items, count) => updateTray(items, count));
 app.setName("Margin");
 
 app.on("before-quit", () => {
@@ -331,7 +359,11 @@ app.on("window-all-closed", () => {
 void app.whenReady().then(() => {
   if (isMac && app.dock) {
     const icon = nativeImage.createFromPath(iconPath);
-    if (!icon.isEmpty()) app.dock.setIcon(icon);
+    if (!icon.isEmpty()) {
+      app.dock.setIcon(icon);
+      tray = new Tray(icon.resize({ width: 18, height: 18 }));
+      updateTray([], 0);
+    }
   }
   buildMenu();
   createWindow();
