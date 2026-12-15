@@ -608,3 +608,28 @@ test("history searches and opening a saved repository skill keeps the chosen rev
   await page.getByText("Run AI review", { exact: true }).click();
   expect((await pending).postDataJSON()).toMatchObject({ since: "prior", provider: "openai" });
 });
+
+test("two tabs cannot post the same draft", async ({ page, context }) => {
+  let submissions = 0;
+  await mockDashboard(page);
+  await page.getByRole("button", { name: "AI review", exact: true }).first().click();
+  await page.getByRole("button", { name: "Run AI review" }).click();
+  await page.getByRole("button", { name: "Add to review", exact: true }).first().click();
+  const second = await context.newPage();
+  await mockDashboard(second);
+  await second.getByRole("button", { name: /AI review · draft/ }).click();
+  const send = (p: Page) => p.getByRole("button", { name: "Submit review to GitHub" }).click();
+  await Promise.all(
+    [page, second].map((p) =>
+      p.route("**/api/review/submit", (route) => {
+        submissions++;
+        return route.fulfill({ json: { ok: true, reviewUrl } });
+      }),
+    ),
+  );
+  await send(page);
+  await expect(page.getByText("Review posted to GitHub.")).toBeVisible();
+  await send(second);
+  await expect(second.getByText(/Could not reserve this draft/)).toBeVisible();
+  expect(submissions).toBe(1);
+});

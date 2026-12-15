@@ -73,27 +73,72 @@ export function useDrafts(viewer: string) {
       db.current = null;
     };
   }, [viewer]);
-  const updateSession = useCallback(
-    (id: string, update: (s: DrawerSession | null) => DrawerSession | null) => {
-      if (!viewer || active.current !== viewer) return;
-      const next = update(current.current[id] ?? null);
-      const items = { ...current.current };
-      if (next) items[id] = next;
-      else delete items[id];
-      current.current = items;
-      set(items);
+  const save = useCallback(
+    async (
+      id: string,
+      update: (s: DrawerSession | null) => DrawerSession | null,
+      claim = false,
+    ) => {
+      if (!viewer || active.current !== viewer) return false;
+      const previous = current.current[id] ?? null;
+      if (claim && (!previous || previous.submittedUrl)) return false;
+      const draft = update(previous);
+      const next = draft ? { ...draft, revision: crypto.randomUUID() } : null;
+      const apply = () => {
+        if (active.current !== viewer) return;
+        const items = { ...current.current };
+        if (next) items[id] = next;
+        else delete items[id];
+        current.current = items;
+        set(items);
+      };
+      if (!claim) apply();
       try {
-        if (!db.current) return;
+        if (!db.current) return false;
         const tx = db.current.transaction("drafts", "readwrite");
-        tx.onabort = () => warn(storageWarning);
         const store = tx.objectStore("drafts");
-        if (next) store.put(next, [viewer, id]);
-        else store.delete([viewer, id]);
+        const key = [viewer, id];
+        const read = store.get(key);
+        const saved = await new Promise<boolean>((resolve, reject) => {
+          let written = false;
+          read.onsuccess = () => {
+            const existing: DrawerSession | undefined = read.result;
+            if (
+              existing?.revision !== previous?.revision ||
+              Boolean(existing) !== Boolean(previous)
+            )
+              return;
+            if (next) store.put(next, key);
+            else store.delete(key);
+            written = true;
+          };
+          tx.oncomplete = () => resolve(written);
+          tx.onabort = () => reject(tx.error);
+        });
+        if (!saved)
+          warn("A draft changed in another window. Copy any unsaved edits and reload Margin.");
+        if (saved && claim) apply();
+        return saved && active.current === viewer;
       } catch {
         warn(storageWarning);
+        return false;
       }
     },
     [viewer],
   );
-  return { reviewSessions: sessions, updateSession, warning, loaded: viewer === owner };
+  const updateSession = useCallback(
+    (id: string, update: (s: DrawerSession | null) => DrawerSession | null) => {
+      void save(id, update);
+    },
+    [save],
+  );
+  const claimSubmission = (id: string) =>
+    save(id, (prev) => (prev ? { ...prev, uncertain: true } : null), true);
+  return {
+    claimSubmission,
+    reviewSessions: sessions,
+    updateSession,
+    warning,
+    loaded: viewer === owner,
+  };
 }
