@@ -282,6 +282,14 @@ const Board = ({
     window.prMonitor?.setBadge(waitingCount);
   }, [waitingCount]);
 
+  useEffect(() => {
+    window.prMonitor?.setTray?.(
+      grouped.waiting
+        .slice(0, 8)
+        .map(({ pr }) => ({ title: `${pr.repo} #${pr.number} · ${pr.title}`, url: pr.url })),
+      waitingCount,
+    );
+  }, [grouped, waitingCount]);
   const toggleMute = (item: Item) =>
     setMutes((current) => {
       const { [item.pr.id]: existing, ...rest } = current;
