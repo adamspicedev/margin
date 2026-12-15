@@ -20,6 +20,7 @@ import { SettingsModal } from "./SettingsModal.tsx";
 import {
   isAiReviewConfig,
   isBoolean,
+  isStringArray,
   isNumber,
   isStringRecord,
   readStored,
@@ -170,7 +171,13 @@ const Board = ({
     isStringRecord,
   );
   const { snoozes, snooze, undo } = useSnoozes(dashboard);
-  const [freshIds, setFreshIds] = useState<Set<string>>(new Set());
+  const [unread, setUnread] = useStored<string[]>(
+    "margin:unread:" + dashboard.viewer.login,
+    [],
+    isStringArray,
+  );
+  const freshIds = new Set(unread);
+  const markRead = (id: string) => setUnread((ids) => ids.filter((value) => value !== id));
   const lastFetched = useRef<string | null>(null);
 
   const isMuted = (item: Item) => mutes[item.pr.id] === item.pr.updatedAt;
@@ -183,7 +190,10 @@ const Board = ({
       enabled: notify,
       isMuted: (item) => isMuted(item) || !!snoozes[item.pr.id],
     });
-    setFreshIds(new Set(freshKeys.map((key) => key.split(":")[0] ?? "")));
+    const added = dashboard.items
+      .filter((item) => item.alerts.some((a) => freshKeys.includes(a.key)))
+      .map((i) => i.pr.id);
+    if (added.length) setUnread((prev) => [...new Set([...prev, ...added])]);
     // Only a new fetch should trigger notifications, not toggling settings.
   }, [dashboard.fetchedAt]);
 
@@ -593,6 +603,7 @@ const Board = ({
                       <PrRow
                         key={item.pr.id}
                         item={item}
+                        markRead={() => markRead(item.pr.id)}
                         isNew={freshIds.has(item.pr.id)}
                         snoozed={snoozes[item.pr.id]}
                         onSnooze={(when) => snooze(item.pr.id, when)}
@@ -602,7 +613,10 @@ const Board = ({
                           reviewSessions[item.pr.id] && !reviewSessions[item.pr.id]?.submittedUrl,
                         )}
                         onToggleMute={() => toggleMute(item)}
-                        onOpenReview={(trigger) => onOpenReview(item.pr, trigger)}
+                        onOpenReview={(trigger) => {
+                          markRead(item.pr.id);
+                          onOpenReview(item.pr, trigger);
+                        }}
                       />
                     ))}
                   </div>
