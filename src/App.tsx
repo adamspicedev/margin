@@ -29,6 +29,7 @@ import { bannerWarnClass, btnClass, btnQuietClass } from "./ui.ts";
 import { useDrafts } from "./drafts.ts";
 import { useDashboard } from "./useDashboard.ts";
 
+import { z } from "zod";
 type SectionId = Bucket | "muted";
 
 const sections: {
@@ -75,6 +76,15 @@ const sections: {
   },
 ];
 
+const savedView = z.object({
+  name: z.string(),
+  query: z.string(),
+  repo: z.string(),
+  action: z.string(),
+  attentionOnly: z.boolean(),
+  selectedSection: z.enum(["waiting", "mine", "changed", "quiet", "muted", "all"]),
+});
+type View = z.infer<typeof savedView>;
 const attentionPriority: Partial<Record<Reason["kind"], number>> = {
   "re-review-requested": 5,
   "review-requested": 5,
@@ -137,6 +147,13 @@ const Board = ({
   const [query, setQuery] = useState("");
   const [attentionOnly, setAttentionOnly] = useState(false);
   const [selectedSection, setSelectedSection] = useState<SectionId | "all">("all");
+  const [views, setViews] = useStored<View[]>(
+    "margin:views:" + dashboard.viewer.login,
+    [],
+    (value): value is View[] => savedView.array().safeParse(value).success,
+  );
+  const [viewName, setViewName] = useState("");
+  const [saving, setSaving] = useState(false);
   const searchInput = useRef<HTMLInputElement>(null);
   // PR id -> updatedAt at the moment it was muted; any later activity unmutes it.
   const [mutes, setMutes] = useStored<Record<string, string>>(
@@ -285,6 +302,32 @@ const Board = ({
               <span className="nav-count">{mineAttention}</span>
             </button>
             <History />
+            {views.map((view) => (
+              <div key={view.name} className="saved-view">
+                <button
+                  type="button"
+                  className="nav-item"
+                  onClick={() => {
+                    selectSection(view.selectedSection);
+                    setAttentionOnly(view.attentionOnly);
+                    setQuery(view.query);
+                    setAction(view.action);
+                    setRepo(view.repo);
+                  }}
+                >
+                  <Icon name="folder" />
+                  <span className="truncate">{view.name}</span>
+                </button>
+                <button
+                  type="button"
+                  className="row-action"
+                  aria-label={"Remove view " + view.name}
+                  onClick={() => setViews(views.filter((v) => v.name !== view.name))}
+                >
+                  <Icon name="close" size={14} />
+                </button>
+              </div>
+            ))}
           </nav>
           {(error || dashboard.rateLimit.remaining <= 100) && (
             <div className="sidebar-note">
@@ -399,6 +442,14 @@ const Board = ({
               <option value="ready-to-merge">Ready to merge</option>
               <option value="small">Small · ≤100 lines</option>
             </select>
+            <button
+              className="ui-button ui-button-secondary"
+              type="button"
+              aria-expanded={saving}
+              onClick={() => setSaving(!saving)}
+            >
+              Save view
+            </button>
             <div className="toolbar-meta">
               {(selectedSection !== "all" || attentionOnly || isFiltering) && (
                 <button
@@ -416,6 +467,35 @@ const Board = ({
             </div>
           </div>
 
+          {saving && (
+            <form
+              className="flex flex-wrap gap-2 mb-4 items-center"
+              onSubmit={(e) => {
+                e.preventDefault();
+                const name = viewName.trim();
+                if (!name || views.some((v) => v.name === name)) return;
+                setViews([...views, { name, repo, action, query, selectedSection, attentionOnly }]);
+                setViewName("");
+                setSaving(false);
+              }}
+            >
+              <input
+                className="queue-filter"
+                aria-label="View name"
+                maxLength={48}
+                placeholder="View name"
+                value={viewName}
+                onChange={(e) => setViewName(e.target.value)}
+              />
+              <button
+                disabled={!viewName.trim() || views.some((v) => v.name === viewName.trim())}
+                className="ui-button ui-button-primary"
+              >
+                Save filters
+              </button>
+              {views.some((v) => v.name === viewName.trim()) && <span>Choose a unique name</span>}
+            </form>
+          )}
           {error && (
             <p className={bannerWarnClass}>
               Last refresh failed: {error}. Showing the previous results.
