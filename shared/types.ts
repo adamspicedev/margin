@@ -43,7 +43,7 @@ export interface ThreadSummary {
 // the count is commits dated after your review rather than an exact diff.
 export type SinceReview =
   | { kind: "exact"; newCommits: number }
-  | { kind: "rewritten"; newCommits: number };
+  | { kind: "rewritten" | "unknown"; newCommits: number };
 
 export type Reason =
   | { kind: "review-requested"; teams: string[] }
@@ -93,6 +93,7 @@ export interface PullRequest {
 }
 
 export interface Item {
+  teamRequest?: boolean;
   pr: PullRequest;
   bucket: Bucket;
   reasons: Reason[];
@@ -158,6 +159,7 @@ export type ReviewSeverity = "critical" | "warning" | "suggestion" | "nit";
 export type ReviewEvent = "APPROVE" | "REQUEST_CHANGES" | "COMMENT";
 
 export interface AiReviewComment {
+  snippet?: string;
   id: string;
   path: string;
   line: number | null;
@@ -169,6 +171,7 @@ export interface AiReviewComment {
 }
 
 export interface AiReviewRequest {
+  since?: string;
   repo: string;
   number: number;
   provider: AiProvider;
@@ -178,6 +181,8 @@ export interface AiReviewRequest {
 }
 
 export interface AiReviewOutput {
+  coverage?: { included: string[]; omitted: string[]; unloaded: number };
+  since?: string;
   summary: string;
   recommendedVerdict: ReviewEvent;
   comments: AiReviewComment[];
@@ -208,4 +213,34 @@ export interface SubmitReviewRequest {
   comments: SubmitReviewComment[];
 }
 
-export type SubmitReviewResult = { ok: true; reviewUrl: string } | { ok: false; error: string };
+export type SubmitReviewResult =
+  | { ok: true; reviewUrl: string }
+  | { ok: false; uncertain?: boolean; error: string };
+export interface PastPr {
+  reviewed: boolean;
+  title: string;
+  number: number;
+  url: string;
+  repository: { nameWithOwner: string };
+  state: string;
+  updatedAt: string;
+}
+export interface DetailsInput {
+  repo: string;
+  number: number;
+  head: string;
+  since?: string;
+}
+export interface Details {
+  description: string;
+  comments: { url: string; login: string; body: string; path?: string }[];
+  checks: { name: string; state: string; url?: string }[];
+  files: { filename: string; patch?: string; additions: number; deletions: number }[];
+  incomplete: boolean;
+}
+export interface Checkout {
+  repo: string;
+  number: number;
+  head: string;
+  target: "Visual Studio Code" | "Cursor" | "Terminal";
+}

@@ -71,6 +71,7 @@ const toMyReview = (node: PrNode): MyReview | null => {
 export const sinceReview = (args: {
   review: MyReview;
   headOid: string;
+  totalCommits?: number;
   commits: PullRequest["recentCommits"];
 }): SinceReview => {
   const { review, headOid, commits } = args;
@@ -79,8 +80,14 @@ export const sinceReview = (args: {
   if (index >= 0) return { kind: "exact", newCommits: commits.length - 1 - index };
   const reviewedAt = Date.parse(review.submittedAt);
   return {
-    kind: "rewritten",
-    newCommits: Math.max(1, commits.filter((c) => Date.parse(c.committedAt) > reviewedAt).length),
+    kind:
+      !review.oid || (args.totalCommits ?? commits.length) > commits.length
+        ? "unknown"
+        : "rewritten",
+    newCommits: Math.max(
+      review.oid ? 1 : 0,
+      commits.filter((c) => Date.parse(c.committedAt) > reviewedAt).length,
+    ),
   };
 };
 
@@ -117,21 +124,28 @@ const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
 const describeSince = (since: SinceReview) =>
   since.kind === "exact"
     ? `${plural(since.newCommits, "new commit")} since your review`
-    : `rebased or force-pushed since your review`;
+    : since.kind === "unknown"
+      ? "updated since review (commit history incomplete)"
+      : `rebased or force-pushed since your review`;
 
-const toAlerts = (args: { pr: PullRequest; reasons: Reason[] }): Alert[] => {
+const toAlerts = (args: { pr: PullRequest; reasons: Reason[]; teamRequest: boolean }): Alert[] => {
   const { pr, reasons } = args;
+  const scope = args.teamRequest ? "team" : "direct";
   const title = `${pr.repo}#${pr.number}`;
   return reasons.flatMap((reason): Alert[] => {
     switch (reason.kind) {
       case "review-requested":
         return [
-          { key: `${pr.id}:requested`, title: `Review requested · ${title}`, body: pr.title },
+          {
+            key: `${pr.id}:requested:${scope}`,
+            title: `Review requested · ${title}`,
+            body: pr.title,
+          },
         ];
       case "re-review-requested":
         return [
           {
-            key: `${pr.id}:rereview:${pr.headOid}`,
+            key: `${pr.id}:rereview:${scope}:${pr.headOid}`,
             title: `Re-review requested · ${title}`,
             body: pr.title,
           },
@@ -206,7 +220,12 @@ const reviewerReasons = (args: {
   const teams = pr.reviewers.flatMap((r) => (r.kind === "team" ? [r.name] : []));
   const review = pr.myReview;
   const since = review
-    ? sinceReview({ review, headOid: pr.headOid, commits: pr.recentCommits })
+    ? sinceReview({
+        review,
+        headOid: pr.headOid,
+        commits: pr.recentCommits,
+        totalCommits: pr.totalCommits,
+      })
     : null;
 
   if ((requested || directlyRequested) && review && since) {
@@ -250,6 +269,11 @@ const authorReasons = (args: { node: PrNode; pr: PullRequest; viewer: string }):
   const checksOk = pr.checks === "SUCCESS" || pr.checks === "NONE";
   if (
     approved &&
+    node.mergeStateStatus === "CLEAN" &&
+    (node.reviewDecision === "APPROVED" || node.reviewDecision === null) &&
+    node.reviewThreads.totalCount === node.reviewThreads.nodes.length &&
+    !pr.unresolvedThreads &&
+    !pr.reviewers.some((r) => r.state === "REQUESTED") &&
     !changesBy.length &&
     !threads.length &&
     checksOk &&
@@ -287,7 +311,16 @@ export const classify = (args: { node: PrNode; viewer: string; requested: boolea
   const reasons = mine
     ? authorReasons({ node, pr, viewer })
     : reviewerReasons({ node, pr, viewer, requested });
-  return { pr, bucket: toBucket({ mine, reasons }), reasons, alerts: toAlerts({ pr, reasons }) };
+  const teamRequest =
+    requested &&
+    !pr.reviewers.some((r) => r.kind === "user" && r.login === viewer && r.state === "REQUESTED");
+  return {
+    teamRequest,
+    pr,
+    bucket: toBucket({ mine, reasons }),
+    reasons,
+    alerts: toAlerts({ pr, reasons, teamRequest }),
+  };
 };
 
 export const buildItems = (data: DashboardData) => {

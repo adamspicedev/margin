@@ -39,6 +39,8 @@ const makeNode = (overrides: Partial<PrNode> = {}): PrNode => ({
   deletions: 2,
   headRefOid: "c3",
   mergeable: "MERGEABLE",
+  mergeStateStatus: "CLEAN",
+  reviewDecision: null,
   author: { login: "alice", avatarUrl: "" },
   repository: { nameWithOwner: "o/r" },
   commits: {
@@ -188,6 +190,21 @@ describe("classify as author", () => {
     expect(kinds(node)).toEqual(["ready-to-merge"]);
   });
 
+  it("respects branch rules and pending reviewers", () => {
+    const approved = {
+      latestOpinionatedReviews: {
+        nodes: [{ state: "APPROVED" as const, author: { login: "sam" } }],
+      },
+    };
+    for (const extra of [
+      { mergeStateStatus: "BLOCKED" },
+      { reviewDecision: "REVIEW_REQUIRED" },
+      { reviewRequests: { nodes: [{ requestedReviewer: { __typename: "User", login: "jo" } }] } },
+    ]) {
+      expect(kinds(mine({ ...approved, ...extra }))).not.toContain("ready-to-merge");
+    }
+  });
+
   it("lets a re-request outrank an earlier approval in the reviewer list", () => {
     const node = mine({
       reviewRequests: { nodes: [{ requestedReviewer: { __typename: "User", login: "bob" } }] },
@@ -209,9 +226,19 @@ describe("sinceReview", () => {
 
   it("falls back to dates when the reviewed commit was rewritten", () => {
     const review = { state: "APPROVED" as const, submittedAt: "2026-12-02T00:00:00Z", oid: "gone" };
+    expect(sinceReview({ review, headOid: "b", commits, totalCommits: 50 }).kind).toBe("unknown");
     expect(sinceReview({ review, headOid: "b", commits })).toEqual({
       kind: "rewritten",
       newCommits: 1,
     });
   });
+});
+
+it("distinguishes team and direct requests at the same commit", () => {
+  const node = makeNode();
+  const team = classify({ node, viewer, requested: true });
+  node.reviewRequests.nodes.push({ requestedReviewer: { __typename: "User", login: viewer } });
+  const direct = classify({ node, viewer, requested: true });
+  expect(team.alerts[0]?.key).toBe("pr1:requested:team");
+  expect(direct.alerts[0]?.key).toBe("pr1:requested:direct");
 });

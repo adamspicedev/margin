@@ -5,6 +5,7 @@ import {
   providerOptions,
   providerOptionLabel,
 } from "../shared/providers.ts";
+import { AlertControls, type AlertSettings } from "./AlertControls.tsx";
 import { ReviewKeyField } from "./ReviewKeyField.tsx";
 import {
   Dialog,
@@ -51,6 +52,10 @@ const resetAuth = async () => {
 };
 
 interface SettingsModalProps {
+  alertSettings: AlertSettings;
+  theme: string;
+  onTheme: (v: string) => void;
+  rateLimit?: number;
   open: boolean;
   trigger: HTMLButtonElement | null;
   onClose: () => void;
@@ -224,6 +229,21 @@ export const SettingsModal = (props: SettingsModalProps) => {
                 </div>
                 <div className="preference-row">
                   <div>
+                    <label htmlFor="appearance">Appearance</label>
+                  </div>
+                  <select
+                    id="appearance"
+                    className="settings-input settings-interval"
+                    value={props.theme}
+                    onChange={(e) => props.onTheme(e.target.value)}
+                  >
+                    <option value="system">System</option>
+                    <option value="dark">Dark</option>
+                    <option value="light">Light</option>
+                  </select>
+                </div>
+                <div className="preference-row">
+                  <div>
                     <label htmlFor="settings-interval">Refresh automatically</label>
                     <p id="settings-interval-help">Keep your queue up to date with GitHub.</p>
                   </div>
@@ -290,6 +310,7 @@ export const SettingsModal = (props: SettingsModalProps) => {
                   )}
                 </div>
               </div>
+              <AlertControls {...props.alertSettings} />
               {permissionDenied && (
                 <p className="settings-feedback">
                   Notifications are blocked in your browser settings.
@@ -444,6 +465,11 @@ export const SettingsModal = (props: SettingsModalProps) => {
           </TabsPanel>
 
           <TabsPanel value="account" className="settings-page">
+            {props.rateLimit !== undefined && (
+              <p className="text-muted text-xs">
+                {props.rateLimit.toLocaleString()} GitHub API points remaining
+              </p>
+            )}
             <div className="settings-page-heading">
               <h2>Your GitHub connection</h2>
               <p>Margin connects through the GitHub CLI account on this computer.</p>

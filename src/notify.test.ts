@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Item } from "../shared/types.ts";
+import { defaults, allows } from "./alertRules.ts";
 import { diffAndNotify } from "./notify.ts";
 
 const notify = vi.fn();
@@ -67,9 +68,21 @@ describe("pull request notifications", () => {
     expect(notify).not.toHaveBeenCalled();
   });
 
+  it("groups updates to one PR", () => {
+    refresh([]);
+    refresh([item("one", "two")]);
+    expect(notify).toHaveBeenCalledTimes(1);
+    expect(notify.mock.calls[0]?.[0].title).toContain("2 updates");
+  });
   it("groups a burst after the first four individual alerts", () => {
     refresh([]);
-    refresh([item("a", "b", "c", "d", "e", "f")]);
+    refresh(
+      ["a", "b", "c", "d", "e", "f"].map((id) => {
+        const entry = item(id);
+        entry.pr.id = id;
+        return entry;
+      }),
+    );
     expect(notify).toHaveBeenCalledTimes(5);
     expect(notify).toHaveBeenLastCalledWith({
       title: "2 more updates",
@@ -77,4 +90,31 @@ describe("pull request notifications", () => {
       url: null,
     });
   });
+});
+
+it("distinguishes a direct request after a muted team request and avoids partial page replays", () => {
+  const check = (items: Item[], partial = false) =>
+    diffAndNotify({
+      items,
+      partial,
+      rules: { ...defaults, disabled: ["team"] },
+      enabled: true,
+      isMuted: () => false,
+    });
+  check([]);
+  check([{ ...item("pr42:requested:team"), teamRequest: true }]);
+  expect(notify).not.toHaveBeenCalled();
+  check([item("pr42:requested:direct")]);
+  check([], true);
+  check([item("pr42:requested:direct")]);
+  expect(notify).toHaveBeenCalledTimes(1);
+});
+it("observes overnight quiet hours, days and per-repository overrides", () => {
+  const rules = { ...defaults, start: "21:00", end: "08:00", days: [1] };
+  const monday = new Date(2026, 11, 7, 12);
+  expect(allows(rules, "a/b", "ai", monday)).toBe(true);
+  expect(allows({ ...rules, repos: { "a/b": "direct" } }, "a/b", "ai", monday)).toBe(false);
+  for (const hour of [0, 7, 21, 23])
+    expect(allows(rules, "a/b", "ready", new Date(2026, 11, 7, hour))).toBe(false);
+  expect(allows(rules, "a/b", "reply", new Date(2026, 11, 8, 12))).toBe(false);
 });

@@ -24,6 +24,8 @@ export interface DesktopBridge {
   readonly isDesktop: true;
   readonly platform: string;
   fetchDashboard: (force: boolean) => Promise<DashboardResult>;
+  details(input: import("./types.ts").DetailsInput): Promise<import("./types.ts").Details>;
+  history(query: string): Promise<import("./types.ts").PastPr[]>;
   getAuthStatus: () => Promise<AuthStatus>;
   launchGhLogin: () => Promise<void>;
   resetAuthCache: () => Promise<void>;
@@ -35,6 +37,8 @@ export interface DesktopBridge {
   pickDirectory: (args?: { title?: string }) => Promise<string | null>;
   notify: (payload: NotifyPayload) => Promise<NotifyResult>;
   openNotificationSettings: () => Promise<void>;
+  openCheckout: (input: import("./types.ts").Checkout) => Promise<boolean>;
+  setTray: (items: { title: string; url: string }[], count: number) => void;
   setBadge: (count: number) => void;
   onOpenSettings: (handler: () => void) => () => void;
   onRefresh: (handler: () => void) => () => void;

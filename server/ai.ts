@@ -695,7 +695,7 @@ export const runAiReview = async (
       ? { provider: req.provider, key: await getReviewKey(req.provider, saved) }
       : null;
     const [pr, localRepoPath, skillText] = await Promise.all([
-      fetchPrForReview({ repo: req.repo, number: req.number }),
+      fetchPrForReview({ repo: req.repo, number: req.number, since: req.since }),
       direct ? null : findLocalRepo(req.reposRoot, req.repo),
       req.skill.kind === "file" ? fs.readFile(req.skill.path, "utf8") : Promise.resolve(null),
     ]);
@@ -720,20 +720,37 @@ export const runAiReview = async (
 
     const comments: AiReviewComment[] = parsed.comments.map((c, idx) => {
       const patch = pr.patchesByPath.get(c.path);
+      const lines = pr.included.get(c.path)?.annotated.split("\n") ?? [];
       const resolved = resolveCommentLocation({
         patch,
         line: c.line > 0 ? c.line : null,
         side: c.side,
       });
+      const location = req.since ? c : resolved;
+      const at = lines.findIndex((l) =>
+        l.startsWith((location.side === "RIGHT" ? "R" : "L") + location.line + " "),
+      );
       return {
         id: `c-${idx}`,
+        snippet:
+          at < 0
+            ? undefined
+            : lines
+                .slice(Math.max(at - 3, 0), at + 4)
+                .join("\n")
+                .slice(0, 1800),
         path: c.path,
-        line: resolved.line,
-        side: resolved.side,
+        line: location.line || null,
+        side: location.side,
         severity: c.severity,
         title: c.title,
         body: c.body,
-        diffValid: resolved.diffValid,
+        diffValid: req.since
+          ? c.side === "RIGHT" &&
+            resolved.side === "RIGHT" &&
+            resolved.line === c.line &&
+            resolved.diffValid
+          : resolved.diffValid,
       };
     });
 
@@ -745,6 +762,8 @@ export const runAiReview = async (
       skillLabel: skillName ?? "Built-in",
       localRepoPath,
       commitId: pr.commitId,
+      since: req.since,
+      coverage: { included: [...pr.included.keys()], omitted: pr.omitted, unloaded: pr.unloaded },
       durationMs: Date.now() - startedAt,
     };
 

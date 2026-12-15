@@ -1,3 +1,5 @@
+import { startUpdates, checkUpdates } from "./updates.ts";
+import { prepareCheckout } from "./checkout.ts";
 import { savedKeys, setReviewKey } from "./reviewKeys.ts";
 import {
   app,
@@ -8,6 +10,7 @@ import {
   nativeImage,
   Notification,
   shell,
+  Tray,
 } from "electron";
 import type { MenuItemConstructorOptions } from "electron";
 import { execFile } from "node:child_process";
@@ -15,7 +18,8 @@ import path from "node:path";
 import { promisify } from "node:util";
 import { getAiCapabilities, runAiReview } from "../server/ai.ts";
 import { clearDashboardCache, getDashboard, toApiError } from "../server/dashboard.ts";
-import { clearAuthCache, getAuthStatus, launchGhLogin } from "../server/github.ts";
+import { fetchHistory, clearAuthCache, getAuthStatus, launchGhLogin } from "../server/github.ts";
+import { fetchDetails } from "../server/details.ts";
 import { submitPullRequestReview } from "../server/githubReview.ts";
 import type { DashboardResult, NotifyPayload, NotifyResult } from "../shared/desktop.ts";
 import type { AiReviewRequest, SubmitReviewRequest } from "../shared/types.ts";
@@ -58,6 +62,11 @@ const buildMenu = () => {
             label: "Margin",
             submenu: [
               { role: "about", label: "About Margin" },
+              {
+                label: "Check for Updates…",
+                enabled: app.isPackaged,
+                click: () => checkUpdates(true),
+              },
               { type: "separator" },
               {
                 label: "Settings…",
@@ -91,6 +100,10 @@ const buildMenu = () => {
     {
       label: "View",
       submenu: [
+        {
+          label: "Show Local Checkouts",
+          click: () => shell.showItemInFolder(path.join(app.getPath("userData"), "Checkouts")),
+        },
         {
           label: "Refresh Pull Requests",
           accelerator: "CmdOrCtrl+R",
@@ -186,6 +199,26 @@ ipcMain.handle("dashboard:fetch", async (_event, force: boolean): Promise<Dashbo
   }
 });
 
+ipcMain.handle("queue:details", (_event, input: unknown) => fetchDetails(input));
+ipcMain.handle("checkout:open", async (_event, input: unknown) => {
+  const { target, folder, dirty } = await prepareCheckout(
+    input,
+    path.join(app.getPath("userData"), "Checkouts"),
+  );
+  if (dirty) {
+    const { response } = await dialog.showMessageBox({
+      message: "This checkout contains local changes",
+      detail: "Files may differ from the pull request. Your edits will be kept.",
+      buttons: ["Open anyway", "Cancel"],
+      defaultId: 1,
+      cancelId: 1,
+    });
+    if (response !== 0) return false;
+  }
+  await execFileAsync("/usr/bin/open", ["-a", target, folder]);
+  return true;
+});
+ipcMain.handle("queue:history", (_event, query: string) => fetchHistory(query));
 ipcMain.handle("auth:status", () => getAuthStatus());
 
 ipcMain.handle("auth:login", async () => {
@@ -307,6 +340,33 @@ ipcMain.on("badge:set", (_event, count: number) => {
   }
 });
 
+let tray: Tray | undefined;
+function updateTray(items: { title: string; url: string }[], count: number) {
+  if (!tray) return;
+  tray.setTitle(count ? String(count) : "");
+  tray.setToolTip(`Margin · ${count} waiting for you`);
+  tray.setContextMenu(
+    Menu.buildFromTemplate([
+      { label: "Open Margin", click: showWindow },
+      { type: "separator" },
+      { label: count ? `${count} waiting on you` : "No reviews waiting", enabled: false },
+      ...items
+        .slice(0, 8)
+        .filter((i) => i.url.startsWith("https://github.com/"))
+        .map((i) => ({
+          label: i.title.replace(/[\r\n]/g, " ").slice(0, 90),
+          click: () => {
+            void shell.openExternal(i.url);
+          },
+        })),
+      { type: "separator" },
+      { label: "Refresh", click: () => mainWindow?.webContents.send("menu:refresh") },
+      { label: "Settings…", click: () => sendToRenderer("menu:open-settings") },
+      { role: "quit" },
+    ]),
+  );
+}
+ipcMain.on("tray:update", (_event, items, count) => updateTray(items, count));
 app.setName("Margin");
 
 app.on("before-quit", () => {
@@ -328,8 +388,16 @@ app.on("window-all-closed", () => {
 void app.whenReady().then(() => {
   if (isMac && app.dock) {
     const icon = nativeImage.createFromPath(iconPath);
-    if (!icon.isEmpty()) app.dock.setIcon(icon);
+    if (!icon.isEmpty()) {
+      app.dock.setIcon(icon);
+      tray = new Tray(icon.resize({ width: 18, height: 18 }));
+      updateTray([], 0);
+    }
   }
+  if (isMac && app.isPackaged)
+    startUpdates(() => {
+      isQuitting = true;
+    });
   buildMenu();
   createWindow();
 });

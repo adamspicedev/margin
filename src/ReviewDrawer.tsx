@@ -30,6 +30,8 @@ import {
   pickSkillFile,
   postReviewToGitHub,
 } from "./aiClient.ts";
+import { buildReviewPayload } from "../shared/reviewPayload.ts";
+import { isSkillChoice, useStored } from "./storage.ts";
 import { plural } from "./format.ts";
 import { Icon } from "./Icon.tsx";
 import { SkillCombobox } from "./SkillCombobox.tsx";
@@ -80,15 +82,21 @@ const sameSkill = (a: SkillChoice, b: SkillChoice) => {
 };
 
 export interface DrawerSession {
+  revision?: string;
   review: AiReviewOutput;
   stagedIds: string[];
   edits: Record<string, { title: string; body: string }>;
   verdict: ReviewEvent;
   summaryBody: string;
+  uncertain?: boolean;
   submittedUrl: string | null;
 }
 
+export type ReviewJob = { running: boolean; provider: AiProvider; error?: string };
 interface ReviewDrawerProps {
+  claimSubmission: (id: string) => Promise<boolean>;
+  job?: ReviewJob;
+  onJob: (pr: PullRequest, job: ReviewJob) => void;
   pr: PullRequest | null;
   trigger: HTMLButtonElement | null;
   viewerLogin: string;
@@ -117,11 +125,21 @@ export const ReviewDrawer = (props: ReviewDrawerProps) => {
     onSubmitted,
   } = props;
 
+  const [rules, setRules] = useStored<Record<string, SkillChoice>>(
+    "margin:repo-skills",
+    {},
+    (v): v is Record<string, SkillChoice> =>
+      !!v && typeof v === "object" && Object.values(v).every(isSkillChoice),
+  );
+  const key = viewerLogin + "/" + pr?.repo;
+  const rule = rules[key];
+  const [copyStatus, setCopyStatus] = useState("");
+  const [incremental, setIncremental] = useState(false);
   const [provider, setProvider] = useState<AiProvider>(defaultConfig.provider);
   const [skill, setSkill] = useState<SkillChoice>(defaultConfig.skill);
   const [savedDefaultFeedback, setSavedDefaultFeedback] = useState(false);
-  const [running, setRunning] = useState(false);
-  const [runError, setRunError] = useState<string | null>(null);
+  const running = props.job?.running ?? false;
+  const runError = props.job?.error;
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -129,12 +147,17 @@ export const ReviewDrawer = (props: ReviewDrawerProps) => {
   useEffect(() => {
     if (!pr) return;
     setProvider(session?.review.provider ?? defaultConfig.provider);
-    setSkill(defaultConfig.skill);
+    setCopyStatus("");
+    setIncremental(!!session?.review.since);
+
     setSavedDefaultFeedback(false);
-    setRunError(null);
+
     setSubmitError(null);
     setEditingId(null);
-  }, [pr?.id, defaultConfig.provider, defaultConfig.skill, session?.review.provider]);
+  }, [pr?.id]);
+  useEffect(() => {
+    setSkill(rule ?? defaultConfig.skill);
+  }, [pr?.id, rule, defaultConfig.skill]);
 
   if (!pr) return null;
 
@@ -149,6 +172,20 @@ export const ReviewDrawer = (props: ReviewDrawerProps) => {
   const summaryBody = session?.summaryBody ?? "";
   const submittedUrl = session?.submittedUrl ?? null;
 
+  const copyFindings = async (findings: AiReviewComment[]) => {
+    const text = findings
+      .map((c) => {
+        const { title, body } = edits[c.id] ?? c;
+        return `**${title}** · ${c.path}${c.line ? ":" + c.line : ""}\n\n${body}`;
+      })
+      .join("\n\n---\n\n");
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopyStatus("Copied " + plural(findings.length, "finding"));
+    } catch {
+      setCopyStatus("Clipboard unavailable");
+    }
+  };
   const isDefaultSkill = sameSkill(skill, defaultConfig.skill);
 
   const handlePickCustomSkill = async () => {
@@ -166,32 +203,48 @@ export const ReviewDrawer = (props: ReviewDrawerProps) => {
   };
 
   const handleRunReview = async () => {
-    setRunning(true);
-    setRunError(null);
+    if (
+      session &&
+      !submittedUrl &&
+      (session.summaryBody ||
+        session.stagedIds.length ||
+        Object.keys(session.edits).length ||
+        session.verdict !== "COMMENT") &&
+      !window.confirm("Replace your draft, including edited findings, with a new review?")
+    )
+      return;
+    props.onJob(pr, { running: true, provider });
+
     setSubmitError(null);
     setEditingId(null);
     const res = await executeAiReview({
+      since:
+        incremental && pr.myReview?.oid && pr.myReview.oid !== pr.headOid
+          ? pr.myReview.oid
+          : undefined,
       repo: pr.repo,
       number: pr.number,
       provider,
       model: modelsFor(defaultConfig)[provider] ?? "",
       skill,
       reposRoot: direct ? "" : defaultConfig.reposRoot,
-    });
-    setRunning(false);
+    }).catch(() => ({
+      ok: false as const,
+      error: "Lost connection to the review provider. Try again.",
+    }));
     if (!res.ok) {
-      setRunError(res.error);
+      props.onJob(pr, { running: false, provider, error: res.error });
       return;
     }
-    const nextVerdict: ReviewEvent = isOwnPr ? "COMMENT" : res.review.recommendedVerdict;
     onUpdateSession(pr.id, () => ({
       review: res.review,
       stagedIds: [],
       edits: {},
-      verdict: nextVerdict,
+      verdict: "COMMENT",
       summaryBody: "",
       submittedUrl: null,
     }));
+    props.onJob(pr, { running: false, provider });
   };
 
   const toggleStaged = (commentId: string) => {
@@ -245,48 +298,79 @@ export const ReviewDrawer = (props: ReviewDrawerProps) => {
     });
   };
 
+  const stagedComments = (review?.comments ?? [])
+    .filter((c) => stagedSet.has(c.id))
+    .map((c) => {
+      const edited = edits[c.id];
+      return {
+        path: c.path,
+        line: c.line,
+        side: c.side,
+        title: edited?.title ?? c.title,
+        body: edited?.body ?? c.body,
+        diffValid: c.diffValid,
+      };
+    });
+
+  const request = {
+    repo: pr.repo,
+    number: pr.number,
+    commitId: review?.commitId ?? "",
+    event: verdict,
+    body: summaryBody,
+    comments: stagedComments,
+  };
+  const preview = buildReviewPayload(request);
   const handleSubmit = async () => {
-    if (!review) return;
+    if (!canSubmit) return;
+    if (
+      session?.uncertain &&
+      !window.confirm(
+        "GitHub may have received your last submission. Have you checked GitHub and confirmed you want to retry?",
+      )
+    )
+      return;
+
     setSubmitting(true);
     setSubmitError(null);
-    const stagedComments = review.comments
-      .filter((c) => stagedSet.has(c.id))
-      .map((c) => {
-        const edited = edits[c.id];
-        return {
-          path: c.path,
-          line: c.line,
-          side: c.side,
-          title: edited?.title ?? c.title,
-          body: edited?.body ?? c.body,
-          diffValid: c.diffValid,
-        };
-      });
-
-    const result = await postReviewToGitHub({
-      repo: pr.repo,
-      number: pr.number,
-      commitId: review.commitId,
-      event: verdict,
-      body: summaryBody,
-      comments: stagedComments,
-    });
+    if (!(await props.claimSubmission(pr.id))) {
+      setSubmitting(false);
+      setSubmitError(
+        "Could not reserve this draft. Check GitHub and reload Margin before trying again.",
+      );
+      return;
+    }
+    const result = await postReviewToGitHub(request).catch(() => ({
+      ok: false as const,
+      uncertain: true,
+      error: "Could not confirm submission. Check GitHub before retrying.",
+    }));
     setSubmitting(false);
 
     if (!result.ok) {
+      onUpdateSession(pr.id, (prev) =>
+        prev ? { ...prev, uncertain: !!result.uncertain || !!session?.uncertain } : null,
+      );
       setSubmitError(result.error);
       return;
     }
 
-    onUpdateSession(pr.id, (prev) => (prev ? { ...prev, submittedUrl: result.reviewUrl } : prev));
+    onUpdateSession(pr.id, (prev) =>
+      prev ? { ...prev, uncertain: false, submittedUrl: result.reviewUrl } : prev,
+    );
     onSubmitted();
   };
 
   const stagedCount = stagedSet.size;
+  const stale = review && review.commitId !== pr.headOid;
   const canSubmit =
+    !submittedUrl &&
+    !running &&
+    !stale &&
     Boolean(review) &&
     !submitting &&
-    (verdict !== "COMMENT" || stagedCount > 0 || summaryBody.trim().length > 0);
+    stagedComments.every((c) => !!c.body.trim() || !!c.title.trim()) &&
+    (verdict === "APPROVE" || stagedCount > 0 || summaryBody.trim().length > 0);
 
   return (
     <Dialog
@@ -298,7 +382,7 @@ export const ReviewDrawer = (props: ReviewDrawerProps) => {
     >
       <DialogBackdrop className="bg-ink/32 backdrop-blur-[3px]" />
       <DialogContent
-        className="inset-y-0 right-0 left-auto m-0 flex h-dvh max-h-none w-full max-w-[740px] flex-col gap-0 overflow-hidden rounded-none border-0 border-l border-rule bg-paper p-0 text-ink shadow-[-16px_0_48px_rgba(23,32,42,0.22)]"
+        className="review-panel inset-y-0 right-0 left-auto m-0 flex h-dvh max-h-none w-full max-w-[740px] flex-col gap-0 overflow-hidden rounded-none border-0 border-l border-rule bg-paper p-0 text-ink shadow-[-16px_0_48px_rgba(23,32,42,0.22)]"
         initialFocus="content"
         finalFocus={() => props.trigger}
       >
@@ -336,7 +420,7 @@ export const ReviewDrawer = (props: ReviewDrawerProps) => {
               className={btnPrimaryClass}
               onClick={handleRunReview}
               data-agent-confirm="Sends the PR to the selected review provider"
-              disabled={running || needsKey}
+              disabled={running || needsKey || submitting}
             >
               {running ? "Reviewing…" : review ? "Re-run review" : "Run AI review"}
             </button>
@@ -357,6 +441,17 @@ export const ReviewDrawer = (props: ReviewDrawerProps) => {
               Review options
             </summary>
             <div className="mt-2 flex flex-wrap items-end gap-2.5">
+              {pr.myReview?.oid && pr.myReview.oid !== pr.headOid && (
+                <label>
+                  <input
+                    type="checkbox"
+                    checked={incremental}
+                    disabled={running}
+                    onChange={(e) => setIncremental(e.target.checked)}
+                  />{" "}
+                  Only changes since my review
+                </label>
+              )}
               <label className="flex flex-col gap-1 text-xs text-muted">
                 <span>Provider</span>
                 <select
@@ -385,6 +480,34 @@ export const ReviewDrawer = (props: ReviewDrawerProps) => {
                     <span className="text-[11px] font-medium text-green">Saved as default</span>
                   )}
                 </div>
+                <div className="flex flex-wrap gap-2">
+                  {rule && (
+                    <button
+                      className={linkBtnClass}
+                      type="button"
+                      disabled={running}
+                      onClick={() =>
+                        setRules((prev) => {
+                          const next = { ...prev };
+                          delete next[key];
+                          return next;
+                        })
+                      }
+                    >
+                      Clear {pr.repo} override
+                    </button>
+                  )}
+                  {(!rule || !sameSkill(rule, skill)) && (
+                    <button
+                      className={linkBtnClass}
+                      type="button"
+                      disabled={running}
+                      onClick={() => setRules((prev) => ({ ...prev, [key]: skill }))}
+                    >
+                      Use for {pr.repo}
+                    </button>
+                  )}
+                </div>
                 <SkillCombobox
                   id="drawer-skill-combobox"
                   value={skill}
@@ -401,7 +524,30 @@ export const ReviewDrawer = (props: ReviewDrawerProps) => {
           </details>
         </div>
 
-        <div className="flex flex-1 flex-col gap-3.5 overflow-y-auto px-[22px] pt-[18px] pb-6">
+        <div
+          inert={submitting}
+          className="flex flex-1 flex-col gap-3.5 overflow-y-auto px-[22px] pt-[18px] pb-6"
+        >
+          {session && !running && (
+            <button
+              disabled={submitting}
+              type="button"
+              className={linkBtnClass}
+              onClick={() => {
+                if (window.confirm("Remove this local review and its edits?"))
+                  onUpdateSession(pr.id, () => null);
+              }}
+            >
+              Discard local review
+            </button>
+          )}
+          {submittedUrl && !running && (
+            <p className="text-muted">
+              Submitted · {verdictLabel[verdict]} · {plural(stagedCount, "comment")} on{" "}
+              {review?.commitId.slice(0, 7)}
+            </p>
+          )}
+          {copyStatus && <span role="status">{copyStatus}</span>}
           {runError && <p className={bannerErrorClass}>{runError}</p>}
 
           {!running && !review && !runError && (
@@ -432,23 +578,18 @@ export const ReviewDrawer = (props: ReviewDrawerProps) => {
           {running && (
             <div className="rounded-[10px] border border-dashed border-rule bg-sheet px-5 py-7">
               <p className="m-0 mb-1.5">
-                <strong>Running {providerLabels[provider]}…</strong>
+                <strong>Running {providerLabels[props.job?.provider ?? provider]}…</strong>
               </p>
-              <p className="m-0 text-muted">
-                {direct
-                  ? "Reviewing the GitHub diff with "
-                  : "Fetching the GitHub diff, checking for a local clone and reviewing with "}
-                {skill.kind === "builtin" ? "the model's built-in review" : `skill “${skill.name}”`}
-                .
-              </p>
+              <p>You can close this panel and continue working while Margin reviews this PR.</p>
             </div>
           )}
 
-          {!running && review && (
+          {!running && review && !submittedUrl && (
             <>
               <div className="flex flex-wrap gap-1.5">
                 <span className="rounded-full border border-rule bg-sheet px-[9px] py-0.5 font-mono text-xs text-muted">
                   {providerLabels[review.provider]} · {review.skillLabel}
+                  {review.since && " · Since " + review.since.slice(0, 7)}
                 </span>
                 <span
                   className={`rounded-full border bg-sheet px-[9px] py-0.5 font-mono text-xs ${review.localRepoPath ? "border-green text-green" : "border-rule text-muted"}`}
@@ -466,6 +607,23 @@ export const ReviewDrawer = (props: ReviewDrawerProps) => {
                 </span>
               </div>
 
+              {review.coverage && (
+                <details className="text-xs text-muted">
+                  <summary className="cursor-pointer">
+                    Diff sent · {review.coverage.included.length} files included ·{" "}
+                    {review.coverage.omitted.length + review.coverage.unloaded} omitted
+                  </summary>
+                  <p className="break-all">{review.coverage.included.join(", ")}</p>
+                  {review.coverage.omitted.length > 0 && (
+                    <p className="text-amber-ink break-all">
+                      Omitted · {review.coverage.omitted.join(", ")}
+                    </p>
+                  )}
+                  {review.coverage.unloaded > 0 && (
+                    <p>{review.coverage.unloaded} files exceeded the download limit.</p>
+                  )}
+                </details>
+              )}
               <section className="rounded-lg border border-rule bg-sheet px-4 py-3.5">
                 <div className="flex items-center justify-between gap-3">
                   <span
@@ -476,6 +634,13 @@ export const ReviewDrawer = (props: ReviewDrawerProps) => {
                   <div className="flex gap-3">
                     {review.comments.length > 0 && (
                       <>
+                        <button
+                          type="button"
+                          className={linkBtnClass}
+                          onClick={() => copyFindings(review.comments)}
+                        >
+                          Copy all
+                        </button>
                         <button type="button" className={linkBtnClass} onClick={stageAll}>
                           Add all ({review.comments.length})
                         </button>
@@ -540,6 +705,13 @@ export const ReviewDrawer = (props: ReviewDrawerProps) => {
                             <button
                               type="button"
                               className={linkBtnClass}
+                              onClick={() => copyFindings([comment])}
+                            >
+                              Copy
+                            </button>
+                            <button
+                              type="button"
+                              className={linkBtnClass}
                               onClick={() => setEditingId(isEditing ? null : comment.id)}
                             >
                               {isEditing ? "Done editing" : "Edit"}
@@ -554,6 +726,12 @@ export const ReviewDrawer = (props: ReviewDrawerProps) => {
                           </div>
                         </div>
 
+                        {comment.snippet && (
+                          <details className="my-2 text-xs">
+                            <summary className="cursor-pointer text-blue-ink">Show code</summary>
+                            <pre className="diff-preview">{comment.snippet}</pre>
+                          </details>
+                        )}
                         {isEditing ? (
                           <div className="mt-2.5 flex flex-col gap-2">
                             <input
@@ -588,7 +766,7 @@ export const ReviewDrawer = (props: ReviewDrawerProps) => {
           )}
         </div>
 
-        {review && (
+        {review && !running && (
           <footer className="flex flex-col gap-2.5 border-t border-rule bg-sheet px-[22px] pt-3.5 pb-[18px]">
             {submittedUrl && (
               <div className="flex items-center justify-between gap-3 rounded-[4px] border-l-[3px] border-green bg-green/12 px-3 py-2 text-[13px] text-green">
@@ -603,92 +781,127 @@ export const ReviewDrawer = (props: ReviewDrawerProps) => {
                 </a>
               </div>
             )}
-            {submitError && <p className={bannerErrorClass}>{submitError}</p>}
+            {!submittedUrl && (
+              <fieldset disabled={submitting} className="flex min-w-0 flex-col gap-2 border-0 p-0">
+                {stale && (
+                  <p className={bannerErrorClass}>
+                    New commits arrived. Re-run the review before submitting.
+                  </p>
+                )}
+                <details className="text-xs">
+                  <summary className="cursor-pointer font-semibold text-blue-ink">
+                    Preview GitHub review
+                  </summary>
+                  <div className="max-h-[24dvh] overflow-auto p-2 whitespace-pre-wrap break-words">
+                    <strong>
+                      {verdictLabel[verdict]} · {preview.commit_id.slice(0, 7)}
+                    </strong>
+                    <p>{preview.body}</p>
+                    {preview.comments.map((c, i) => (
+                      <p key={session?.stagedIds[i] ?? c.path}>
+                        <strong>
+                          {c.path}:{c.line} ({c.side})
+                        </strong>
+                        {"\n"}
+                        {c.body}
+                      </p>
+                    ))}
+                  </div>
+                </details>
+                {session?.uncertain && !submitting && (
+                  <p className={bannerErrorClass}>
+                    Previous post unconfirmed. Check GitHub before retrying.
+                  </p>
+                )}
+                {submitError && <p className={bannerErrorClass}>{submitError}</p>}
 
-            <div>
-              <div className="mb-1 flex items-center justify-between text-xs text-muted">
-                <label htmlFor="review-summary-input">Review summary (optional)</label>
-                <button
-                  type="button"
-                  className={linkBtnClass}
-                  onClick={() =>
-                    onUpdateSession(pr.id, (prev) =>
-                      prev ? { ...prev, summaryBody: review.summary } : prev,
-                    )
-                  }
-                >
-                  Use AI summary
-                </button>
-              </div>
-              <textarea
-                id="review-summary-input"
-                rows={2}
-                className="w-full resize-y rounded-[6px] border border-rule bg-paper px-2.5 py-[7px] font-body text-sm leading-[1.45] text-ink"
-                placeholder="Add an overall review note for the author…"
-                value={summaryBody}
-                onChange={(e) =>
-                  onUpdateSession(pr.id, (prev) =>
-                    prev
-                      ? {
-                          ...prev,
-                          summaryBody: e.target.value,
-                          submittedUrl: null,
-                        }
-                      : prev,
-                  )
-                }
-              />
-            </div>
-
-            <div className="flex flex-wrap items-center justify-between gap-2.5">
-              <div
-                className="inline-flex overflow-hidden rounded-[6px] border border-rule"
-                role="group"
-                aria-label="Review verdict"
-              >
-                {(["COMMENT", "APPROVE", "REQUEST_CHANGES"] as const).map((option) => {
-                  const disabled = isOwnPr && option !== "COMMENT";
-                  const active = verdict === option;
-                  return (
+                <div>
+                  <div className="mb-1 flex items-center justify-between text-xs text-muted">
+                    <label htmlFor="review-summary-input">Review summary (optional)</label>
                     <button
-                      key={option}
                       type="button"
-                      className={`cursor-pointer border-0 border-r border-rule px-2.5 py-1.5 font-body text-[13px] last:border-r-0 focus-visible:-outline-offset-2 aria-pressed:underline aria-pressed:underline-offset-4 disabled:cursor-default disabled:opacity-40 ${
-                        active ? verdictActiveStyle[option] : "bg-sheet font-medium text-muted"
-                      }`}
-                      aria-pressed={active}
-                      disabled={disabled || submitting}
-                      title={
-                        disabled
-                          ? "GitHub does not allow approving or requesting changes on your own PR"
-                          : undefined
-                      }
+                      className={linkBtnClass}
                       onClick={() =>
                         onUpdateSession(pr.id, (prev) =>
-                          prev ? { ...prev, verdict: option, submittedUrl: null } : prev,
+                          prev ? { ...prev, summaryBody: review.summary } : prev,
                         )
                       }
                     >
-                      {verdictLabel[option]}
+                      Use AI summary
                     </button>
-                  );
-                })}
-              </div>
+                  </div>
+                  <textarea
+                    id="review-summary-input"
+                    rows={2}
+                    className="w-full resize-y rounded-[6px] border border-rule bg-paper px-2.5 py-[7px] font-body text-sm leading-[1.45] text-ink"
+                    placeholder="Add an overall review note for the author…"
+                    value={summaryBody}
+                    onChange={(e) =>
+                      onUpdateSession(pr.id, (prev) =>
+                        prev
+                          ? {
+                              ...prev,
+                              summaryBody: e.target.value,
+                              submittedUrl: null,
+                            }
+                          : prev,
+                      )
+                    }
+                  />
+                </div>
 
-              <div className="flex items-center gap-3">
-                <span className="font-mono text-xs text-muted">
-                  {plural(stagedCount, "comment")} staged
-                </span>
-                <button
-                  type="button"
-                  className={btnPrimaryClass}
-                  disabled={!canSubmit}
-                  onClick={handleSubmit}
-                >
-                  {submitting ? "Submitting…" : "Submit review to GitHub"}
-                </button>
-              </div>
-            </div>
+                <div className="flex flex-wrap items-center justify-between gap-2.5">
+                  <div
+                    className="inline-flex overflow-hidden rounded-[6px] border border-rule"
+                    role="group"
+                    aria-label="Review verdict"
+                  >
+                    {(["COMMENT", "APPROVE", "REQUEST_CHANGES"] as const).map((option) => {
+                      const disabled = isOwnPr && option !== "COMMENT";
+                      const active = verdict === option;
+                      return (
+                        <button
+                          key={option}
+                          type="button"
+                          className={`cursor-pointer border-0 border-r border-rule px-2.5 py-1.5 font-body text-[13px] last:border-r-0 focus-visible:-outline-offset-2 aria-pressed:underline aria-pressed:underline-offset-4 disabled:cursor-default disabled:opacity-40 ${
+                            active ? verdictActiveStyle[option] : "bg-sheet font-medium text-muted"
+                          }`}
+                          aria-pressed={active}
+                          disabled={disabled || submitting}
+                          title={
+                            disabled
+                              ? "GitHub does not allow approving or requesting changes on your own PR"
+                              : undefined
+                          }
+                          onClick={() =>
+                            onUpdateSession(pr.id, (prev) =>
+                              prev ? { ...prev, verdict: option, submittedUrl: null } : prev,
+                            )
+                          }
+                        >
+                          {verdictLabel[option]}
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  <div className="flex items-center gap-3">
+                    <span className="font-mono text-xs text-muted">
+                      {plural(stagedCount, "comment")} staged
+                    </span>
+                    <button
+                      type="button"
+                      className={btnPrimaryClass}
+                      data-agent-confirm="Post this review to GitHub"
+                      disabled={!canSubmit}
+                      onClick={handleSubmit}
+                    >
+                      {submitting ? "Submitting…" : "Submit review to GitHub"}
+                    </button>
+                  </div>
+                </div>
+              </fieldset>
+            )}{" "}
           </footer>
         )}
       </DialogContent>
