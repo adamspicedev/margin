@@ -458,6 +458,19 @@ export const ReviewDrawer = (props: ReviewDrawerProps) => {
           inert={submitting}
           className="flex flex-1 flex-col gap-3.5 overflow-y-auto px-[22px] pt-[18px] pb-6"
         >
+          {session && !running && (
+            <button
+              disabled={submitting}
+              type="button"
+              className={linkBtnClass}
+              onClick={() => {
+                if (window.confirm("Remove this local review and its edits?"))
+                  onUpdateSession(pr.id, () => null);
+              }}
+            >
+              Discard local review
+            </button>
+          )}
           {submittedUrl && !running && (
             <p className="text-muted">
               Submitted · {verdictLabel[verdict]} · {plural(stagedCount, "comment")} on{" "}
