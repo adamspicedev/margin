@@ -508,7 +508,9 @@ const Board = ({
                         item={item}
                         isNew={freshIds.has(item.pr.id)}
                         muted={isMuted(item)}
-                        hasReviewDraft={Boolean(reviewSessions[item.pr.id])}
+                        hasReviewDraft={Boolean(
+                          reviewSessions[item.pr.id] && !reviewSessions[item.pr.id]?.submittedUrl,
+                        )}
                         onToggleMute={() => toggleMute(item)}
                         onOpenReview={(trigger) => onOpenReview(item.pr, trigger)}
                       />
@@ -683,7 +685,13 @@ export const App = () => {
         />
       )}
       <ReviewDrawer
-        pr={review?.pr ?? null}
+        pr={
+          state.kind === "ready"
+            ? (state.dashboard.items.find((i) => i.pr.id === review?.pr.id)?.pr ??
+              review?.pr ??
+              null)
+            : null
+        }
         trigger={review?.trigger ?? null}
         viewerLogin={state.kind === "ready" ? state.dashboard.viewer.login : ""}
         capabilities={capabilities}
