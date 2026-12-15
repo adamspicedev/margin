@@ -84,7 +84,10 @@ export const sinceReview = (args: {
       !review.oid || (args.totalCommits ?? commits.length) > commits.length
         ? "unknown"
         : "rewritten",
-    newCommits: Math.max(1, commits.filter((c) => Date.parse(c.committedAt) > reviewedAt).length),
+    newCommits: Math.max(
+      review.oid ? 1 : 0,
+      commits.filter((c) => Date.parse(c.committedAt) > reviewedAt).length,
+    ),
   };
 };
 

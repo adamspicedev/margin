@@ -210,6 +210,7 @@ export interface SubmitReviewRequest {
 
 export type SubmitReviewResult = { ok: true; reviewUrl: string } | { ok: false; error: string };
 export interface PastPr {
+  reviewed: boolean;
   title: string;
   number: number;
   url: string;

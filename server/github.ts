@@ -189,49 +189,7 @@ export type DashboardData = z.infer<typeof dashboardData>;
 const viewerData = z.object({ viewer: z.object({ login: z.string() }) });
 
 // Sizes are tuned to stay well under GitHub's 500k node limit per query.
-const dashboardQuery = /* GraphQL */ `
-  query Dashboard($login: String!, $requestedQ: String!, $reviewedQ: String!, $mineQ: String!) {
-    viewer {
-      login
-      avatarUrl
-    }
-    rateLimit {
-      remaining
-      resetAt
-    }
-    requested: search(query: $requestedQ, type: ISSUE, first: 50) {
-      issueCount
-      pageInfo {
-        hasNextPage
-        endCursor
-      }
-      nodes {
-        ...Pr
-      }
-    }
-    reviewed: search(query: $reviewedQ, type: ISSUE, first: 50) {
-      issueCount
-      pageInfo {
-        hasNextPage
-        endCursor
-      }
-      nodes {
-        ...Pr
-      }
-    }
-    mine: search(query: $mineQ, type: ISSUE, first: 50) {
-      issueCount
-      pageInfo {
-        hasNextPage
-        endCursor
-      }
-      nodes {
-        ...Pr
-      }
-    }
-  }
-
-  fragment Pr on PullRequest {
+const prFragment = `  fragment Pr on PullRequest {
     id
     number
     title
@@ -330,6 +288,50 @@ const dashboardQuery = /* GraphQL */ `
     }
   }
 `;
+const dashboardQuery = /* GraphQL */ `
+  query Dashboard($login: String!, $requestedQ: String!, $reviewedQ: String!, $mineQ: String!) {
+    viewer {
+      login
+      avatarUrl
+    }
+    rateLimit {
+      remaining
+      resetAt
+    }
+    requested: search(query: $requestedQ, type: ISSUE, first: 50) {
+      issueCount
+      pageInfo {
+        hasNextPage
+        endCursor
+      }
+      nodes {
+        ...Pr
+      }
+    }
+    reviewed: search(query: $reviewedQ, type: ISSUE, first: 50) {
+      issueCount
+      pageInfo {
+        hasNextPage
+        endCursor
+      }
+      nodes {
+        ...Pr
+      }
+    }
+    mine: search(query: $mineQ, type: ISSUE, first: 50) {
+      issueCount
+      pageInfo {
+        hasNextPage
+        endCursor
+      }
+      nodes {
+        ...Pr
+      }
+    }
+  }
+
+  ${prFragment}
+`;
 
 let cachedLogin: string | null = null;
 
@@ -412,6 +414,7 @@ export const fetchDashboardData = async () => {
     },
   });
   const result = dashboardData.parse(data);
+  const deadline = Date.now() + 10000;
   for (const name of ["requested", "reviewed", "mine"] as const) {
     const search = result[name];
     const seen = new Set<string>();
@@ -419,26 +422,32 @@ export const fetchDashboardData = async () => {
       search.pageInfo?.hasNextPage &&
       search.pageInfo.endCursor &&
       seen.size < 19 &&
+      Date.now() < deadline &&
       result.rateLimit.remaining > 100
     ) {
       const cursor = search.pageInfo.endCursor;
       if (seen.has(cursor)) break;
       seen.add(cursor);
-      const next = await graphql({
-        query: `query More($login:String!, $q:String!, $cursor:String!){
+      try {
+        const next = await graphql({
+          query: `query More($login:String!, $q:String!, $cursor:String!){
           rateLimit {remaining resetAt}
           page:search(query:$q,type:ISSUE,first:50,after:$cursor){
             issueCount pageInfo {hasNextPage endCursor} nodes {...Pr}
           }
-        } ${dashboardQuery.slice(dashboardQuery.indexOf("fragment Pr"))}`,
-        variables: { login, q: queries[name], cursor },
-      });
-      const { page, rateLimit } = z
-        .object({ page: searchResult, rateLimit: dashboardData.shape.rateLimit })
-        .parse(next);
-      result.rateLimit = rateLimit;
-      search.nodes.push(...page.nodes);
-      search.pageInfo = page.pageInfo;
+        } ${prFragment}`,
+          variables: { login, q: queries[name], cursor },
+        });
+        const { page, rateLimit } = z
+          .object({ page: searchResult, rateLimit: dashboardData.shape.rateLimit })
+          .parse(next);
+        result.rateLimit = rateLimit;
+        search.nodes.push(...page.nodes);
+        search.pageInfo = page.pageInfo;
+      } catch (e) {
+        if (e instanceof GitHubAuthError) throw e;
+        break;
+      }
     }
   }
   return result;
@@ -447,18 +456,25 @@ export const fetchDashboardData = async () => {
 export async function fetchHistory(query: string) {
   const terms = query.slice(0, 120).replace(/[^\p{L}\p{N} ._-]/gu, " ");
   const result = await graphql({
-    query: `query History($q:String!){search(query:$q,type:ISSUE,first:50){nodes{... on PullRequest {title number url repository{nameWithOwner} state updatedAt}}}}`,
-    variables: { q: `is:pr is:closed involves:@me sort:updated-desc ${terms}` },
+    query: `query History($q:String!, $reviewed:String!){
+ search:search(query:$q,type:ISSUE,first:50){nodes{...Past}}
+ reviewed:search(query:$reviewed,type:ISSUE,first:50){nodes{...Past}}
+ } fragment Past on PullRequest {title number url repository{nameWithOwner} state updatedAt}`,
+    variables: {
+      q: `is:pr is:closed involves:@me sort:updated-desc ${terms}`,
+      reviewed: `is:pr is:closed reviewed-by:@me sort:updated-desc ${terms}`,
+    },
   });
-  return z
-    .object({
-      search: z.object({
-        nodes: z.array(
-          prNode
-            .pick({ title: true, number: true, url: true, repository: true, updatedAt: true })
-            .extend({ state: z.string() }),
-        ),
-      }),
-    })
-    .parse(result).search.nodes;
+  const list = z.object({
+    nodes: z.array(
+      prNode
+        .pick({ title: true, number: true, url: true, repository: true, updatedAt: true })
+        .extend({ state: z.string() }),
+    ),
+  });
+  const { search, reviewed } = z.object({ search: list, reviewed: list }).parse(result);
+  const unique = new Map([...search.nodes, ...reviewed.nodes].map((p) => [p.url, p]));
+  return [...unique.values()]
+    .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
+    .map((p) => ({ ...p, reviewed: reviewed.nodes.some((r) => r.url === p.url) }));
 }
