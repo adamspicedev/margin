@@ -263,3 +263,14 @@ export const submitPullRequestReview = async (
     return { ok: false, error: error instanceof Error ? error.message : String(error) };
   }
 };
+
+export async function compareFiles(repo: string, base: string, head: string) {
+  if (![base, head].every((v) => /^[0-9a-f]{40}$/.test(v)))
+    throw new Error("Invalid comparison commit.");
+  const response = await githubRest({ path: `/repos/${repo}/compare/${base}...${head}` });
+  if (!response.ok) throw new Error("Comparison unavailable. Use the full PR diff.");
+  const data = z.object({ status: z.string(), files: prFilesSchema }).parse(await response.json());
+  if (data.status !== "ahead")
+    throw new Error("No direct changes from that commit. Use the full PR diff after a rebase.");
+  return data.files;
+}
