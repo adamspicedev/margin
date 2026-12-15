@@ -9,6 +9,8 @@ async function load(input: DetailsInput): Promise<Details> {
   return data;
 }
 export function PrDetails({ pr }: { pr: PullRequest }) {
+  const [delta, setDelta] = useState(false);
+  const since = delta ? pr.myReview?.oid : null;
   const [data, setData] = useState<Details>();
   const [error, setError] = useState("");
   const { repo, number, headOid: head } = pr;
@@ -16,7 +18,7 @@ export function PrDetails({ pr }: { pr: PullRequest }) {
     let live = true;
     setData(undefined);
     setError("");
-    void load({ repo, number, head })
+    void load({ repo, number, head, ...(since ? { since } : {}) })
       .then((result) => {
         if (live) setData(result);
       })
@@ -26,9 +28,15 @@ export function PrDetails({ pr }: { pr: PullRequest }) {
     return () => {
       live = false;
     };
-  }, [repo, number, head]);
+  }, [repo, number, head, since]);
   return (
     <div className="pr-inspector">
+      {pr.myReview?.oid && pr.myReview.oid !== head && (
+        <label>
+          <input type="checkbox" checked={delta} onChange={(e) => setDelta(e.target.checked)} />{" "}
+          Only changes since my review · {pr.myReview.oid.slice(0, 7)}
+        </label>
+      )}
       {!data ? (
         <p role="status">{error || "Loading pull request…"}</p>
       ) : (

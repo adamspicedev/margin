@@ -1,7 +1,7 @@
 import { z } from "zod";
 import type { Details } from "../shared/types.ts";
 import { graphql } from "./github.ts";
-import { githubRest } from "./githubReview.ts";
+import { compareFiles, githubRest } from "./githubReview.ts";
 
 const inputSchema = z.object({
   repo: z
@@ -9,6 +9,10 @@ const inputSchema = z.object({
     .regex(/^[\w-]+\/[\w.-]+$/)
     .refine((r) => !/^\.+$/.test(r.split("/")[1] ?? "")),
   number: z.coerce.number().int().positive(),
+  since: z
+    .string()
+    .regex(/^[a-f0-9]{40}$/)
+    .optional(),
   head: z.string().regex(/^[a-f0-9]{40}$/),
 });
 const comment = z.object({
@@ -54,20 +58,23 @@ commits(last:1){nodes{commit{statusCheckRollup{contexts(first:100){totalCount no
 }}}}}}
 }}}`;
 export async function fetchDetails(raw: unknown): Promise<Details> {
-  const { repo, number, head } = inputSchema.parse(raw);
+  const { repo, number, head, since } = inputSchema.parse(raw);
   const [owner, name] = repo.split("/");
-  const res = await githubRest({ path: `/repos/${repo}/pulls/${number}/files?per_page=100` });
-  if (!res.ok) throw new Error("Could not load changed files.");
-  const files = z
-    .array(
-      z.object({
-        filename: z.string(),
-        patch: z.string().optional(),
-        additions: z.number(),
-        deletions: z.number(),
-      }),
-    )
-    .parse(await res.json());
+  const loadFull = async () => {
+    const res = await githubRest({ path: `/repos/${repo}/pulls/${number}/files?per_page=100` });
+    if (!res.ok) throw new Error("Could not load changed files.");
+    return z
+      .array(
+        z.object({
+          filename: z.string(),
+          patch: z.string().optional(),
+          additions: z.number(),
+          deletions: z.number(),
+        }),
+      )
+      .parse(await res.json());
+  };
+  const files = since ? await compareFiles(repo, since, head) : await loadFull();
   const data = await graphql({ query, variables: { owner, name, number } });
   const {
     repository: { pullRequest: item },
@@ -92,7 +99,7 @@ export async function fetchDetails(raw: unknown): Promise<Details> {
       ) ?? [],
     files,
     incomplete:
-      files.length < item.changedFiles ||
+      (since ? files.length >= 300 : files.length < item.changedFiles) ||
       partial(item.comments) ||
       partial(item.reviewThreads) ||
       item.reviewThreads.nodes.some((t) => partial(t.comments)) ||
