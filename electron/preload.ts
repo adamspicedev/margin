@@ -43,6 +43,7 @@ const bridge: DesktopBridge = {
   notify: (payload: NotifyPayload) =>
     ipcRenderer.invoke("notify:show", payload) as Promise<NotifyResult>,
   openNotificationSettings: () => ipcRenderer.invoke("notify:open-settings") as Promise<void>,
+  openCheckout: (input) => ipcRenderer.invoke("checkout:open", input),
   setTray: (items, count) => ipcRenderer.send("tray:update", items, count),
   setBadge: (count) => ipcRenderer.send("badge:set", count),
   onOpenSettings: (handler) => subscribe("menu:open-settings", handler),

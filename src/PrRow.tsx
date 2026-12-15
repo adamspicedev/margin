@@ -70,6 +70,8 @@ export const PrRow = (props: {
   const [expanded, setExpanded] = useState(false);
   const { pr, reasons, bucket } = props.item;
   const trigger = useRef<HTMLButtonElement>(null);
+  const [checkout, status] = useState("");
+  const [opening, setOpening] = useState(false);
   const [copy, setCopy] = useState("");
   const reason =
     reasons.find((r) => r.kind === props.action)?.kind ??
@@ -147,6 +149,7 @@ export const PrRow = (props: {
               <span key={r.kind}>+{r.since.newCommits} commits</span>
             ) : null,
           )}
+          {checkout && <span role="status">{checkout}</span>}
           {copy && <span role="status">{copy}</span>}
         </div>
       </div>
@@ -201,6 +204,30 @@ export const PrRow = (props: {
               Mark read
             </MenuItem>
           )}
+          {window.prMonitor?.platform === "darwin" &&
+            (["Visual Studio Code", "Cursor", "Terminal"] as const).map((target) => (
+              <MenuItem
+                key={target}
+                value={target}
+                disabled={opening}
+                data-agent-confirm="Download and open a local PR checkout"
+                onSelect={() => {
+                  setOpening(true);
+                  status("Preparing checkout…");
+                  void window.prMonitor
+                    ?.openCheckout({ repo: pr.repo, number: pr.number, head: pr.headOid, target })
+                    .then(() => status("Opened in " + target))
+                    .catch(() =>
+                      status(
+                        "Could not open checkout. Check the app, GitHub access and PR commit.",
+                      ),
+                    )
+                    .finally(() => setOpening(false));
+                }}
+              >
+                Open in {target}
+              </MenuItem>
+            ))}
           <MenuItem value="link" onSelect={copyLink}>
             Copy link
           </MenuItem>

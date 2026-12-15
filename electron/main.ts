@@ -1,3 +1,4 @@
+import { prepareCheckout } from "./checkout.ts";
 import { savedKeys, setReviewKey } from "./reviewKeys.ts";
 import {
   app,
@@ -189,6 +190,13 @@ ipcMain.handle("dashboard:fetch", async (_event, force: boolean): Promise<Dashbo
 });
 
 ipcMain.handle("queue:details", (_event, input: unknown) => fetchDetails(input));
+ipcMain.handle("checkout:open", async (_event, input: unknown) => {
+  const { target, folder } = await prepareCheckout(
+    input,
+    path.join(app.getPath("userData"), "Checkouts"),
+  );
+  await execFileAsync("/usr/bin/open", ["-a", target, folder]);
+});
 ipcMain.handle("queue:history", (_event, query: string) => fetchHistory(query));
 ipcMain.handle("auth:status", () => getAuthStatus());
 

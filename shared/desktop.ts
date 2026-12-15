@@ -37,6 +37,7 @@ export interface DesktopBridge {
   pickDirectory: (args?: { title?: string }) => Promise<string | null>;
   notify: (payload: NotifyPayload) => Promise<NotifyResult>;
   openNotificationSettings: () => Promise<void>;
+  openCheckout: (input: import("./types.ts").Checkout) => Promise<void>;
   setTray: (items: { title: string; url: string }[], count: number) => void;
   setBadge: (count: number) => void;
   onOpenSettings: (handler: () => void) => () => void;

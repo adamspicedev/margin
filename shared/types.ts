@@ -238,3 +238,9 @@ export interface Details {
   files: { filename: string; patch?: string; additions: number; deletions: number }[];
   incomplete: boolean;
 }
+export interface Checkout {
+  repo: string;
+  number: number;
+  head: string;
+  target: "Visual Studio Code" | "Cursor" | "Terminal";
+}
