@@ -206,10 +206,10 @@ export const submitPullRequestReview = async (
   req: SubmitReviewRequest,
 ): Promise<SubmitReviewResult> => {
   const payload = buildReviewPayload(req);
-  if (payload.event === "COMMENT" && !payload.body && payload.comments.length === 0) {
+  if (payload.event !== "APPROVE" && !payload.body) {
     return {
       ok: false,
-      error: "Add at least one comment or a summary before submitting a Comment review.",
+      error: "Add at least one comment or a summary before submitting this review.",
     };
   }
 

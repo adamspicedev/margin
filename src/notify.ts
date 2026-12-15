@@ -22,7 +22,12 @@ export const show = (alert: Pick<Alert, "title" | "body">, url: string | null, t
     return;
   }
   if (!("Notification" in window) || Notification.permission !== "granted") return;
-  const notification = new Notification(alert.title, { body: alert.body, tag });
+  let notification: Notification;
+  try {
+    notification = new Notification(alert.title, { body: alert.body, tag });
+  } catch {
+    return;
+  }
   notification.onclick = () => {
     window.focus();
     if (url) window.open(url, "_blank", "noopener");
