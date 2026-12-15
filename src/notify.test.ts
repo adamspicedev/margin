@@ -67,9 +67,21 @@ describe("pull request notifications", () => {
     expect(notify).not.toHaveBeenCalled();
   });
 
+  it("groups updates to one PR", () => {
+    refresh([]);
+    refresh([item("one", "two")]);
+    expect(notify).toHaveBeenCalledTimes(1);
+    expect(notify.mock.calls[0]?.[0].title).toContain("2 updates");
+  });
   it("groups a burst after the first four individual alerts", () => {
     refresh([]);
-    refresh([item("a", "b", "c", "d", "e", "f")]);
+    refresh(
+      ["a", "b", "c", "d", "e", "f"].map((id) => {
+        const entry = item(id);
+        entry.pr.id = id;
+        return entry;
+      }),
+    );
     expect(notify).toHaveBeenCalledTimes(5);
     expect(notify).toHaveBeenLastCalledWith({
       title: "2 more updates",
