@@ -209,3 +209,11 @@ export interface SubmitReviewRequest {
 }
 
 export type SubmitReviewResult = { ok: true; reviewUrl: string } | { ok: false; error: string };
+export interface PastPr {
+  title: string;
+  number: number;
+  url: string;
+  repository: { nameWithOwner: string };
+  state: string;
+  updatedAt: string;
+}
