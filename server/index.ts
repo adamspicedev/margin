@@ -14,6 +14,23 @@ const port = Number(process.env.PORT ?? 4317);
 const isProduction = process.env.NODE_ENV === "production";
 
 const app = new Hono();
+app.use("/api/*", async (c, next) => {
+  const host = c.req.header("host") ?? "";
+  const origin = c.req.header("origin");
+  const review = c.req.path === "/api/review/submit" || c.req.path === "/api/ai/review";
+  if (
+    !/^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/i.test(host) ||
+    (origin && origin !== `http://${host}`) ||
+    (review && c.req.header("content-type")?.split(";")[0]?.trim() !== "application/json")
+  ) {
+    return c.json({ ok: false, error: "Invalid API request origin or content type." }, 403);
+  }
+  await next();
+});
+const repoName = z
+  .string()
+  .regex(/^[a-z0-9-]+\/[\w.-]+$/i)
+  .refine((r) => !/^\.+$/.test(r.split("/")[1] ?? ""));
 
 app.get("/api/dashboard", async (c) => {
   try {
@@ -52,8 +69,8 @@ const aiReviewRequestSchema = z.object({
     .string()
     .regex(/^[a-f0-9]{40}$/)
     .optional(),
-  repo: z.string(),
-  number: z.number(),
+  repo: repoName,
+  number: z.number().positive().int(),
   provider: z.enum(providerIds),
   model: z.string(),
   skill: z.union([
@@ -64,9 +81,9 @@ const aiReviewRequestSchema = z.object({
 });
 
 const submitReviewRequestSchema = z.object({
-  repo: z.string(),
-  number: z.number(),
-  commitId: z.string(),
+  repo: repoName,
+  number: z.number().positive().int(),
+  commitId: z.string().regex(/^[a-f0-9]{40}$/),
   event: z.enum(["APPROVE", "REQUEST_CHANGES", "COMMENT"]),
   body: z.string(),
   comments: z.array(
@@ -84,15 +101,6 @@ const submitReviewRequestSchema = z.object({
 app.get("/api/ai/capabilities", async (c) => c.json(await getAiCapabilities()));
 
 app.post("/api/ai/review", async (c) => {
-  const origin = c.req.header("origin");
-  const host = c.req.header("host") ?? "";
-  if (
-    !/^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/i.test(host) ||
-    c.req.header("content-type")?.split(";")[0]?.trim() !== "application/json" ||
-    (origin && origin !== `http://${host}`)
-  ) {
-    return c.json({ ok: false, error: "Invalid review request origin or content type." }, 403);
-  }
   const parsed = aiReviewRequestSchema.safeParse(await c.req.json().catch(() => null));
   if (!parsed.success) return c.json({ ok: false, error: "Invalid review request payload." }, 400);
   return c.json(await runAiReview(parsed.data));

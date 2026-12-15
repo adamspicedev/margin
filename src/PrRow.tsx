@@ -70,7 +70,7 @@ export const PrRow = (props: {
   const [expanded, setExpanded] = useState(false);
   const { pr, reasons, bucket } = props.item;
   const trigger = useRef<HTMLButtonElement>(null);
-  const [checkout, status] = useState("");
+  const [checkout, setCheckoutStatus] = useState("");
   const [opening, setOpening] = useState(false);
   const [copy, setCopy] = useState("");
   const reason =
@@ -213,12 +213,12 @@ export const PrRow = (props: {
                 data-agent-confirm="Download and open a local PR checkout"
                 onSelect={() => {
                   setOpening(true);
-                  status("Preparing checkout…");
+                  setCheckoutStatus("Preparing checkout…");
                   void window.prMonitor
                     ?.openCheckout({ repo: pr.repo, number: pr.number, head: pr.headOid, target })
-                    .then((ok) => status(ok ? "Opened in " + target : ""))
+                    .then((ok) => setCheckoutStatus(ok ? "Opened in " + target : ""))
                     .catch(() =>
-                      status(
+                      setCheckoutStatus(
                         "Could not open checkout. Check the app, GitHub access and PR commit.",
                       ),
                     )

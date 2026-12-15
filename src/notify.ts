@@ -19,7 +19,7 @@ export const requestNotificationPermission = async () => {
 
 export const show = (alert: Pick<Alert, "title" | "body">, url: string | null, tag: string) => {
   if (window.prMonitor) {
-    void window.prMonitor.notify({ title: alert.title, body: alert.body, url })?.catch(() => {});
+    void window.prMonitor.notify?.({ title: alert.title, body: alert.body, url })?.catch(() => {});
     return;
   }
   if (!("Notification" in window) || Notification.permission !== "granted") return;
