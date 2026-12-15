@@ -36,7 +36,7 @@ export const isStringRecord = (value: unknown): value is Record<string, string> 
 export const isStringArray = (value: unknown): value is string[] =>
   Array.isArray(value) && value.every((v) => typeof v === "string");
 
-const isSkillChoice = (value: unknown): value is SkillChoice => {
+export const isSkillChoice = (value: unknown): value is SkillChoice => {
   if (typeof value !== "object" || value === null || !("kind" in value)) return false;
   if (value.kind === "builtin") return true;
   return (
