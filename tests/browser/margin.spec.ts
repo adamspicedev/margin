@@ -564,3 +564,47 @@ test("background findings return to the correct draft, keep edits and show a sta
   await expect(page.getByText(/New commits arrived/)).toBeVisible();
   await expect(page.getByRole("button", { name: "Submit review to GitHub" })).toBeDisabled();
 });
+
+test("history searches and opening a saved repository skill keeps the chosen review scope", async ({
+  page,
+}) => {
+  await mockDashboard(page, () => ({
+    ...dashboard,
+    items: [
+      {
+        ...item,
+        pr: { ...item.pr, myReview: { state: "APPROVED", submittedAt: now, oid: "prior" } },
+      },
+    ],
+  }));
+  await page.route("**/api/history?*", (route) =>
+    route.fulfill({
+      json: [
+        {
+          title: "Old work",
+          url: reviewUrl,
+          number: 41,
+          state: "MERGED",
+          repository: { nameWithOwner: "example/margin" },
+          updatedAt: now,
+          reviewed: true,
+        },
+      ],
+    }),
+  );
+  await page.getByRole("button", { name: "History" }).click();
+  await expect(page.getByRole("link", { name: /Old work/ })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: "AI review", exact: true }).click();
+  await page.getByText("Review options").click();
+  const provider = page.getByRole("combobox", { name: "Provider", exact: true });
+  await provider.selectOption("openai");
+  const since = page.getByLabel("Only changes since my review");
+  await since.check();
+  await page.getByText("Use for example/margin").click();
+  await expect(provider).toHaveValue("openai");
+  await expect(since).toBeChecked();
+  const pending = page.waitForRequest("**/api/ai/review");
+  await page.getByText("Run AI review", { exact: true }).click();
+  expect((await pending).postDataJSON()).toMatchObject({ since: "prior", provider: "openai" });
+});
