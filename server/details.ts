@@ -40,6 +40,7 @@ const pr = z.object({
   headRefOid: z.string(),
   changedFiles: z.number(),
   comments,
+  reviews: comments,
   reviewThreads: threads,
   commits: z.object({
     nodes: z.array(
@@ -50,6 +51,7 @@ const pr = z.object({
 const query = `query Details($owner:String!,$name:String!,$number:Int!){
 repository(owner:$owner,name:$name){pullRequest(number:$number){
 body headRefOid changedFiles
+reviews(last:50){totalCount nodes{author{login} body url}}
 comments(last:50){totalCount nodes{author{login} body url}}
 reviewThreads(last:50){totalCount nodes{path comments(last:20){totalCount nodes{author{login} body url}}}}
 commits(last:1){nodes{commit{statusCheckRollup{contexts(first:100){totalCount nodes{
@@ -89,6 +91,7 @@ export async function fetchDetails(raw: unknown): Promise<Details> {
     description: item.body,
     comments: [
       ...flatten(item.comments),
+      ...flatten(item.reviews).filter((r) => r.body.trim()),
       ...item.reviewThreads.nodes.flatMap((t) => flatten(t.comments, t.path)),
     ],
     checks:
@@ -100,6 +103,7 @@ export async function fetchDetails(raw: unknown): Promise<Details> {
     files,
     incomplete:
       (since ? files.length >= 300 : files.length < item.changedFiles) ||
+      partial(item.reviews) ||
       partial(item.comments) ||
       partial(item.reviewThreads) ||
       item.reviewThreads.nodes.some((t) => partial(t.comments)) ||

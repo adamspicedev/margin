@@ -721,14 +721,15 @@ export const runAiReview = async (
     const comments: AiReviewComment[] = parsed.comments.map((c, idx) => {
       const patch = pr.patchesByPath.get(c.path);
       const lines = pr.included.get(c.path)?.annotated.split("\n") ?? [];
-      const at = lines.findIndex((l) =>
-        l.startsWith((c.side === "RIGHT" ? "R" : "L") + c.line + " "),
-      );
       const resolved = resolveCommentLocation({
         patch,
         line: c.line > 0 ? c.line : null,
         side: c.side,
       });
+      const location = req.since ? c : resolved;
+      const at = lines.findIndex((l) =>
+        l.startsWith((location.side === "RIGHT" ? "R" : "L") + location.line + " "),
+      );
       return {
         id: `c-${idx}`,
         snippet:
@@ -739,8 +740,8 @@ export const runAiReview = async (
                 .join("\n")
                 .slice(0, 1800),
         path: c.path,
-        line: resolved.line,
-        side: resolved.side,
+        line: location.line || null,
+        side: location.side,
         severity: c.severity,
         title: c.title,
         body: c.body,
