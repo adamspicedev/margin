@@ -31,6 +31,7 @@ import {
   postReviewToGitHub,
 } from "./aiClient.ts";
 import { buildReviewPayload } from "../shared/reviewPayload.ts";
+import { isSkillChoice, useStored } from "./storage.ts";
 import { plural } from "./format.ts";
 import { Icon } from "./Icon.tsx";
 import { SkillCombobox } from "./SkillCombobox.tsx";
@@ -121,6 +122,14 @@ export const ReviewDrawer = (props: ReviewDrawerProps) => {
     onSubmitted,
   } = props;
 
+  const [rules, setRules] = useStored<Record<string, SkillChoice>>(
+    "margin:repo-skills",
+    {},
+    (v): v is Record<string, SkillChoice> =>
+      !!v && typeof v === "object" && Object.values(v).every(isSkillChoice),
+  );
+  const key = viewerLogin + "/" + pr?.repo;
+  const rule = rules[key];
   const [copyStatus, setCopyStatus] = useState("");
   const [incremental, setIncremental] = useState(false);
   const [provider, setProvider] = useState<AiProvider>(defaultConfig.provider);
@@ -137,12 +146,12 @@ export const ReviewDrawer = (props: ReviewDrawerProps) => {
     setProvider(session?.review.provider ?? defaultConfig.provider);
     setCopyStatus("");
     setIncremental(false);
-    setSkill(defaultConfig.skill);
+    setSkill(rule ?? defaultConfig.skill);
     setSavedDefaultFeedback(false);
 
     setSubmitError(null);
     setEditingId(null);
-  }, [pr?.id, defaultConfig.provider, defaultConfig.skill, session?.review.provider]);
+  }, [rule, pr?.id, defaultConfig.provider, defaultConfig.skill, session?.review.provider]);
 
   if (!pr) return null;
 
@@ -438,6 +447,34 @@ export const ReviewDrawer = (props: ReviewDrawerProps) => {
                   )}
                   {savedDefaultFeedback && (
                     <span className="text-[11px] font-medium text-green">Saved as default</span>
+                  )}
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  {rule && (
+                    <button
+                      className={linkBtnClass}
+                      type="button"
+                      disabled={running}
+                      onClick={() =>
+                        setRules((prev) => {
+                          const next = { ...prev };
+                          delete next[key];
+                          return next;
+                        })
+                      }
+                    >
+                      Clear {pr.repo} override
+                    </button>
+                  )}
+                  {(!rule || !sameSkill(rule, skill)) && (
+                    <button
+                      className={linkBtnClass}
+                      type="button"
+                      disabled={running}
+                      onClick={() => setRules((prev) => ({ ...prev, [key]: skill }))}
+                    >
+                      Use for {pr.repo}
+                    </button>
                   )}
                 </div>
                 <SkillCombobox
