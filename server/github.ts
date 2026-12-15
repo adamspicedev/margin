@@ -167,6 +167,7 @@ export type PrNode = z.infer<typeof prNode>;
 // Search returns a union; anything that isn't a PullRequest comes back as {}.
 const searchResult = z.object({
   issueCount: z.number(),
+  pageInfo: z.object({ hasNextPage: z.boolean(), endCursor: z.string().nullable() }).optional(),
   nodes: z.array(z.unknown()).transform((nodes) =>
     nodes.flatMap((n) => {
       const parsed = prNode.safeParse(n);
@@ -200,18 +201,30 @@ const dashboardQuery = /* GraphQL */ `
     }
     requested: search(query: $requestedQ, type: ISSUE, first: 50) {
       issueCount
+      pageInfo {
+        hasNextPage
+        endCursor
+      }
       nodes {
         ...Pr
       }
     }
     reviewed: search(query: $reviewedQ, type: ISSUE, first: 50) {
       issueCount
+      pageInfo {
+        hasNextPage
+        endCursor
+      }
       nodes {
         ...Pr
       }
     }
     mine: search(query: $mineQ, type: ISSUE, first: 50) {
       issueCount
+      pageInfo {
+        hasNextPage
+        endCursor
+      }
       nodes {
         ...Pr
       }
@@ -384,14 +397,49 @@ export const launchGhLogin = async () => {
 export const fetchDashboardData = async () => {
   const login = await getLogin();
   const base = "is:pr is:open archived:false";
+  const queries = {
+    requested: `${base} review-requested:@me`,
+    reviewed: `${base} reviewed-by:@me -author:@me`,
+    mine: `${base} author:@me`,
+  };
   const data = await graphql({
     query: dashboardQuery,
     variables: {
       login,
-      requestedQ: `${base} review-requested:@me`,
-      reviewedQ: `${base} reviewed-by:@me -author:@me`,
-      mineQ: `${base} author:@me`,
+      requestedQ: queries.requested,
+      reviewedQ: queries.reviewed,
+      mineQ: queries.mine,
     },
   });
-  return dashboardData.parse(data);
+  const result = dashboardData.parse(data);
+  for (const name of ["requested", "reviewed", "mine"] as const) {
+    const search = result[name];
+    const seen = new Set<string>();
+    while (
+      search.pageInfo?.hasNextPage &&
+      search.pageInfo.endCursor &&
+      seen.size < 19 &&
+      result.rateLimit.remaining > 100
+    ) {
+      const cursor = search.pageInfo.endCursor;
+      if (seen.has(cursor)) break;
+      seen.add(cursor);
+      const next = await graphql({
+        query: `query More($login:String!, $q:String!, $cursor:String!){
+          rateLimit {remaining resetAt}
+          page:search(query:$q,type:ISSUE,first:50,after:$cursor){
+            issueCount pageInfo {hasNextPage endCursor} nodes {...Pr}
+          }
+        } ${dashboardQuery.slice(dashboardQuery.indexOf("fragment Pr"))}`,
+        variables: { login, q: queries[name], cursor },
+      });
+      const { page, rateLimit } = z
+        .object({ page: searchResult, rateLimit: dashboardData.shape.rateLimit })
+        .parse(next);
+      result.rateLimit = rateLimit;
+      search.nodes.push(...page.nodes);
+      search.pageInfo = page.pageInfo;
+    }
+  }
+  return result;
 };
