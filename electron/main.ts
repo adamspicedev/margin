@@ -16,6 +16,7 @@ import { promisify } from "node:util";
 import { getAiCapabilities, runAiReview } from "../server/ai.ts";
 import { clearDashboardCache, getDashboard, toApiError } from "../server/dashboard.ts";
 import { fetchHistory, clearAuthCache, getAuthStatus, launchGhLogin } from "../server/github.ts";
+import { fetchDetails } from "../server/details.ts";
 import { submitPullRequestReview } from "../server/githubReview.ts";
 import type { DashboardResult, NotifyPayload, NotifyResult } from "../shared/desktop.ts";
 import type { AiReviewRequest, SubmitReviewRequest } from "../shared/types.ts";
@@ -186,6 +187,7 @@ ipcMain.handle("dashboard:fetch", async (_event, force: boolean): Promise<Dashbo
   }
 });
 
+ipcMain.handle("queue:details", (_event, input: unknown) => fetchDetails(input));
 ipcMain.handle("queue:history", (_event, query: string) => fetchHistory(query));
 ipcMain.handle("auth:status", () => getAuthStatus());
 

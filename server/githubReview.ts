@@ -50,7 +50,7 @@ export interface FetchedPrForReview {
   annotatedDiff: string;
 }
 
-const githubRest = async (args: {
+export const githubRest = async (args: {
   path: string;
   method?: "GET" | "POST";
   body?: unknown;

@@ -54,7 +54,7 @@ const graphqlResponse = z.object({
   errors: z.array(z.object({ message: z.string() })).optional(),
 });
 
-const graphql = async (args: {
+export const graphql = async (args: {
   query: string;
   variables?: Record<string, unknown>;
   retried?: boolean;

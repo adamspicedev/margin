@@ -1,3 +1,5 @@
+import { useState } from "react";
+import { PrDetails } from "./PrDetails.tsx";
 import type { CheckState, Item, Reviewer } from "../shared/types.ts";
 import { Icon } from "./Icon.tsx";
 import { CommitStrip } from "./CommitStrip.tsx";
@@ -62,6 +64,7 @@ export const PrRow = (props: {
   onToggleMute: () => void;
   onOpenReview: (trigger: HTMLButtonElement) => void;
 }) => {
+  const [expanded, setExpanded] = useState(false);
   const { pr, reasons, bucket } = props.item;
   const hasFailingChecksReason = reasons.some(({ kind }) => kind === "checks-failing");
   const hasReviewHistory = pr.myReview && pr.recentCommits.length > 0;
@@ -136,6 +139,14 @@ export const PrRow = (props: {
         {hasReviewHistory && <CommitStrip pr={pr} />}
         <div className="pr-actions">
           <button
+            className="show-details"
+            type="button"
+            aria-expanded={expanded}
+            onClick={() => setExpanded(!expanded)}
+          >
+            Details
+          </button>
+          <button
             type="button"
             className={`${btnSmQuietClass} ai-review-button`}
             onClick={(event) => props.onOpenReview(event.currentTarget)}
@@ -171,6 +182,7 @@ export const PrRow = (props: {
           )}
         </div>
       </aside>
+      {expanded && <PrDetails key={pr.headOid} pr={pr} />}
     </article>
   );
 };
