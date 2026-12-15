@@ -58,7 +58,7 @@ export const githubRest = async (args: {
   method?: "GET" | "POST";
   body?: unknown;
   retried?: boolean;
-}) => {
+}): Promise<Response> => {
   const token = await getToken();
   const res = await fetch(`https://api.github.com${args.path}`, {
     method: args.method ?? "GET",
