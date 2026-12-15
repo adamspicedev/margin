@@ -7,17 +7,17 @@
   --color-paper: #f6f7f9;
   --color-sheet: #ffffff;
   --color-ink: #202a35;
-  --color-muted: #657180;
+  --color-muted: #566575;
   --color-rule: #e2e6eb;
   --color-tick: #bac5cf;
-  --color-blue: #2879b5;
+  --color-blue: #216d9f;
   --color-blue-ink: #276590;
   --color-blue-soft: #eaf3fa;
   --color-amber: #b97913;
-  --color-amber-ink: #8b5c12;
+  --color-amber-ink: #82530b;
   --color-amber-soft: #fcf3e3;
   --color-red: #b8392f;
-  --color-green: #2c7d52;
+  --color-green: #237448;
   --font-body: -apple-system, system-ui, sans-serif;
   --font-mono: ui-monospace, monospace;
   --font-display: -apple-system, system-ui, sans-serif;
@@ -1523,4 +1523,105 @@ select {
 }
 .alert-controls label {
   overflow-wrap: anywhere;
+}
+.pr-main h3 a {
+  text-decoration: none;
+}
+.nav-item {
+  justify-content: flex-start;
+}
+button.row-action {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+}
+button.row-action:hover {
+  background: var(--color-blue-soft);
+}
+.pr-inspector .file-heading {
+  cursor: default;
+}
+.show-details {
+  white-space: nowrap;
+  font-size: 12px;
+}
+.pr-inspector summary {
+  overflow-wrap: anywhere;
+}
+.review-panel {
+  overflow-wrap: anywhere;
+}
+.review-panel > header {
+  padding-top: 24px;
+}
+.review-panel > footer {
+  max-height: 44dvh;
+  overflow: auto;
+}
+.review-panel > div:first-of-type {
+  max-height: 30dvh;
+  overflow: auto;
+}
+@media (max-height: 680px) {
+  .review-panel > header {
+    padding-block: 12px;
+  }
+  .review-panel > header h2 {
+    font-size: 16px;
+  }
+  .review-panel > div:first-of-type,
+  .review-panel > footer {
+    padding-block: 8px;
+  }
+  .review-panel > footer textarea {
+    height: 38px;
+  }
+  .review-panel > footer fieldset {
+    gap: 4px;
+  }
+  .review-panel > div:first-of-type p {
+    margin-top: 3px;
+  }
+  .nav-divider {
+    margin: 4px;
+  }
+  .nav-item {
+    min-height: 32px;
+    padding-block: 5px;
+  }
+  .sidebar-brand {
+    padding-block: 12px;
+  }
+  .sidebar-footer {
+    padding-block: 8px;
+  }
+  .account {
+    margin-top: 8px;
+  }
+}
+@media (min-width: 761px) and (max-width: 1100px) {
+  .sidebar .nav-item {
+    font-size: 12px;
+    gap: 6px;
+    padding-inline: 6px;
+  }
+  .board-toolbar .search-field {
+    width: 160px;
+  }
+  .board-toolbar .queue-filter {
+    max-width: 126px;
+  }
+  .board-toolbar:has(.clear-filter) .search-field {
+    width: 135px;
+  }
+  .toolbar-meta:empty {
+    display: none;
+  }
+  .pr-row {
+    grid-template-columns: 16px minmax(0, 1fr) 116px 28px 28px;
+  }
+  .pr-meta {
+    font-size: 11px;
+  }
 }
