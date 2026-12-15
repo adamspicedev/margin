@@ -93,6 +93,7 @@ export interface PullRequest {
 }
 
 export interface Item {
+  teamRequest?: boolean;
   pr: PullRequest;
   bucket: Bucket;
   reasons: Reason[];

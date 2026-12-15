@@ -5,6 +5,7 @@ import {
   providerOptions,
   providerOptionLabel,
 } from "../shared/providers.ts";
+import { AlertControls, type AlertSettings } from "./AlertControls.tsx";
 import { ReviewKeyField } from "./ReviewKeyField.tsx";
 import {
   Dialog,
@@ -51,6 +52,7 @@ const resetAuth = async () => {
 };
 
 interface SettingsModalProps {
+  alertSettings: AlertSettings;
   theme: string;
   onTheme: (v: string) => void;
   rateLimit?: number;
@@ -308,6 +310,7 @@ export const SettingsModal = (props: SettingsModalProps) => {
                   )}
                 </div>
               </div>
+              <AlertControls {...props.alertSettings} />
               {permissionDenied && (
                 <p className="settings-feedback">
                   Notifications are blocked in your browser settings.

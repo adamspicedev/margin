@@ -1,3 +1,4 @@
+import { allows, category, type Rules } from "./alertRules.ts";
 import type { Alert, Item } from "../shared/types.ts";
 import { isStringArray, readStored, writeStored } from "./storage.ts";
 
@@ -56,19 +57,22 @@ export const sendTestNotification = async (): Promise<
 // everything that was already there.
 export const diffAndNotify = (args: {
   items: Item[];
+  rules?: Rules;
+  viewer?: string;
   enabled: boolean;
   isMuted: (item: Item) => boolean;
 }) => {
+  const key = args.viewer ? seenKey + ":" + args.viewer : seenKey;
   const current = args.items.flatMap((item) =>
-    item.alerts.map((alert) => ({ alert, url: item.pr.url, muted: args.isMuted(item) })),
+    item.alerts.map((alert) => ({ alert, item, url: item.pr.url, muted: args.isMuted(item) })),
   );
   const stored = readStored<string[] | null>(
-    seenKey,
+    key,
     null,
     (v): v is string[] | null => v === null || isStringArray(v),
   );
   writeStored(
-    seenKey,
+    key,
     current.map((c) => c.alert.key),
   );
 
@@ -80,11 +84,14 @@ export const diffAndNotify = (args: {
     (Boolean(window.prMonitor) ||
       ("Notification" in window && Notification.permission === "granted"));
   if (canShow) {
-    fresh.slice(0, maxIndividual).forEach((c) => show(c.alert, c.url, c.alert.key));
-    if (fresh.length > maxIndividual) {
+    const eligible = fresh.filter(
+      (c) => !args.rules || allows(args.rules, c.item.pr.repo, category(c.item, c.alert.key)),
+    );
+    eligible.slice(0, maxIndividual).forEach((c) => show(c.alert, c.url, c.alert.key));
+    if (eligible.length > maxIndividual) {
       show(
         {
-          title: `${fresh.length - maxIndividual} more updates`,
+          title: `${eligible.length - maxIndividual} more updates`,
           body: "Open Margin to see them all.",
         },
         null,

@@ -14,6 +14,7 @@ import { Icon, type IconName } from "./Icon.tsx";
 import { Palette } from "./Palette.tsx";
 import { History } from "./History.tsx";
 import { Logo } from "./Logo.tsx";
+import { useAlertRules, allows, type Rules } from "./alertRules.ts";
 import { diffAndNotify, show } from "./notify.ts";
 import { PrRow } from "./PrRow.tsx";
 import { ReviewDrawer, type DrawerSession, type ReviewJob } from "./ReviewDrawer.tsx";
@@ -136,6 +137,7 @@ interface BoardProps {
   error: string | null;
   hideDrafts: boolean;
   notify: boolean;
+  rules: Rules;
   hasTitlebar: boolean;
 }
 
@@ -150,6 +152,7 @@ const Board = ({
   error,
   hideDrafts,
   notify,
+  rules,
   hasTitlebar,
 }: BoardProps) => {
   const [repo, setRepo] = useState("");
@@ -190,6 +193,8 @@ const Board = ({
     const freshKeys = diffAndNotify({
       items: dashboard.items,
       enabled: notify,
+      rules,
+      viewer: dashboard.viewer.login,
       isMuted: (item) => isMuted(item) || !!snoozes[item.pr.id],
     });
     const added = dashboard.items
@@ -723,10 +728,11 @@ export const App = () => {
   const { reviewSessions, updateSession, warning, loaded } = useDrafts(viewer);
   const [jobs, setJobs] = useState<Record<string, ReviewJob>>({});
   const activeViewer = useRef(viewer);
-  const alertsEnabled = useRef(notify);
+  const [rules, setRules] = useAlertRules();
+  const alertsEnabled = useRef({ notify, rules });
   useEffect(() => {
-    alertsEnabled.current = notify;
-  }, [notify]);
+    alertsEnabled.current = { notify, rules };
+  }, [notify, rules]);
   useEffect(() => {
     activeViewer.current = viewer;
     setReview(null);
@@ -735,7 +741,11 @@ export const App = () => {
   const onJob = (pr: PullRequest, job: ReviewJob) => {
     if (viewer !== activeViewer.current) return;
     setJobs((prev) => ({ ...prev, [pr.id]: job }));
-    if (!job.running && alertsEnabled.current)
+    if (
+      !job.running &&
+      alertsEnabled.current.notify &&
+      allows(alertsEnabled.current.rules, pr.repo, "ai")
+    )
       show(
         {
           title: job.error ? "AI review failed" : "AI review ready",
@@ -860,6 +870,7 @@ export const App = () => {
           reviewSessions={reviewSessions}
           error={state.error?.message ?? null}
           hideDrafts={hideDrafts}
+          rules={rules}
           notify={notify}
           hasTitlebar={isMacDesktop}
         />
@@ -885,6 +896,14 @@ export const App = () => {
         onSubmitted={() => void refresh()}
       />
       <SettingsModal
+        alertSettings={{
+          rules,
+          setRules,
+          repositories:
+            state.kind === "ready"
+              ? [...new Set(state.dashboard.items.map((i) => i.pr.repo))].sort()
+              : [],
+        }}
         theme={theme}
         onTheme={setTheme}
         rateLimit={state.kind === "ready" ? state.dashboard.rateLimit.remaining : undefined}
