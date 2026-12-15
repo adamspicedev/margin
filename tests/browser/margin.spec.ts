@@ -439,3 +439,128 @@ test("desktop API keys can be saved and removed without persisting plaintext in 
   await dialog.getByRole("button", { name: "Remove key" }).click();
   await expect(dialog.getByText("Margin encrypts your key on this device.")).toBeVisible();
 });
+
+test("compact queue, action filters, saved views and appearance survive navigation", async ({
+  page,
+}, info) => {
+  await mockDashboard(page);
+  await page.getByLabel("Action", { exact: true }).selectOption("checks-failing");
+  await expect(page.getByText(firstTitle)).toHaveCount(0);
+  await page.getByRole("button", { name: "Save view" }).click();
+  await page.getByLabel("View name").fill("My broken builds");
+  await page.getByRole("button", { name: "Save filters" }).click();
+  await page.getByRole("button", { name: "Settings", exact: true }).click();
+  await page.getByLabel("Appearance").selectOption("dark");
+  await page.keyboard.press("Escape");
+  await page.reload();
+  await page.getByRole("button", { name: "My broken builds", exact: true }).click();
+  await expect(page.locator("article")).toHaveCount(1);
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+  await page.getByRole("button", { name: "Show all" }).click();
+  await page.setViewportSize({ width: 780, height: 540 });
+  await capture(page, info, "compact dark inbox");
+  await expect(page.locator(".pr-row").first()).toBeInViewport({ ratio: 1 });
+});
+test("keyboard, palette and comparison open the expected PR", async ({ page }) => {
+  const changed: Item = {
+    ...item,
+    bucket: "changed",
+    pr: { ...item.pr, myReview: { oid: "older", submittedAt: now, state: "COMMENTED" } },
+    reasons: [
+      { kind: "new-commits", since: { kind: "exact", newCommits: 2 }, myLastState: "COMMENTED" },
+    ],
+  };
+  await mockDashboard(page, () => ({ ...dashboard, items: [changed, dashboard.items[1]!] }));
+  await page.route("**/api/details?*", (route) =>
+    route.fulfill({
+      json: {
+        description: new URL(route.request().url()).searchParams.get("since")
+          ? "Incremental diff"
+          : "Full diff",
+        comments: [],
+        checks: [],
+        files: [{ filename: "file.ts", patch: "+new", additions: 1, deletions: 0 }],
+      },
+    }),
+  );
+  await expect(page.locator(".pr-row")).toHaveCount(2);
+  await page.keyboard.press("j");
+  await expect(page.locator(".show-details").first()).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(page.getByText("Incremental diff")).toBeVisible();
+  await page.getByLabel(/Only changes since/).uncheck();
+  await expect(page.getByText("Full diff")).toBeVisible();
+  await page.keyboard.press("ControlOrMeta+k");
+  const search = page.getByRole("combobox", { name: "Search commands" });
+  await expect(search).toBeVisible();
+  await search.fill("dashboard");
+  await page.keyboard.press("Enter");
+  await expect(page.locator(".show-details").last()).toHaveAttribute("aria-expanded", "true");
+  await page.keyboard.press("/");
+  await expect(page.getByRole("searchbox")).toBeFocused();
+});
+test("CI snoozes survive reload and return the PR unread", async ({ page }) => {
+  let data = dashboard;
+  await mockDashboard(page, () => data);
+  const row = page.locator("article").filter({ hasText: ownTitle });
+  await row.getByRole("button", { name: /Actions for/ }).click();
+  await page.getByRole("menuitem", { name: "Until checks pass" }).click();
+  await expect(row).toHaveCount(0);
+  await page.getByText("Undo", { exact: true }).click();
+  await row.getByRole("button", { name: /Actions for/ }).click();
+  await page.getByRole("menuitem", { name: "Until checks pass" }).click();
+  await page.reload();
+  await expect(page.getByText(firstTitle)).toBeVisible();
+  await expect(row).toHaveCount(0);
+  data = {
+    ...data,
+    fetchedAt: "2026-12-01T12:05:00Z",
+    items: [
+      item,
+      { ...data.items[1]!, reasons: [], pr: { ...data.items[1]!.pr, checks: "SUCCESS" } },
+    ],
+  };
+  await page.getByRole("button", { name: "Refresh", exact: true }).click();
+  await expect(row.getByText("New", { exact: true })).toBeVisible();
+  await page.reload();
+  await expect(row.getByText("New", { exact: true })).toBeVisible();
+  await row.getByRole("button", { name: /Actions for/ }).click();
+  await page.getByRole("menuitem", { name: "Mark read" }).click();
+  await expect(row.getByText("New", { exact: true })).toHaveCount(0);
+});
+test("background findings return to the correct draft, keep edits and show a stale warning", async ({
+  page,
+}) => {
+  let data = dashboard;
+  await mockDashboard(page, () => data);
+  let done = () => {};
+  const pending = new Promise<void>((resolve) => {
+    done = resolve;
+  });
+  await page.route("**/api/ai/review", async (route) => {
+    await pending;
+    await route.fulfill({ json: review });
+  });
+  const first = page.locator(".pr-row").first();
+  await first.getByRole("button", { name: "AI review", exact: true }).click();
+  await page.getByRole("button", { name: "Run AI review" }).click();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(first.getByText("Reviewing…")).toBeVisible();
+  done();
+  await first.getByRole("button", { name: /draft/ }).click();
+  await page.getByRole("button", { name: "Edit", exact: true }).first().click();
+  await page.getByLabel("Comment body").fill("My edited finding");
+  await page.getByRole("button", { name: "Add to review", exact: true }).first().click();
+  await page.getByText("Preview GitHub review").click();
+  await expect(page.getByText(/My edited finding/).last()).toBeVisible();
+  await page.reload();
+  await page.getByRole("button", { name: /AI review · draft/ }).click();
+  await expect(page.getByText("My edited finding", { exact: true })).toBeVisible();
+  await page.keyboard.press("Escape");
+  data = { ...dashboard, items: [{ ...item, pr: { ...item.pr, headOid: "different" } }] };
+  await page.getByRole("button", { name: "Refresh", exact: true }).click();
+  await page.getByRole("button", { name: /AI review · draft/ }).click();
+  await expect(page.getByText(/New commits arrived/)).toBeVisible();
+  await expect(page.getByRole("button", { name: "Submit review to GitHub" })).toBeDisabled();
+});
