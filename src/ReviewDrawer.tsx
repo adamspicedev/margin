@@ -89,7 +89,10 @@ export interface DrawerSession {
   submittedUrl: string | null;
 }
 
+export type ReviewJob = { running: boolean; provider: AiProvider; error?: string };
 interface ReviewDrawerProps {
+  job?: ReviewJob;
+  onJob: (pr: PullRequest, job: ReviewJob) => void;
   pr: PullRequest | null;
   trigger: HTMLButtonElement | null;
   viewerLogin: string;
@@ -123,8 +126,8 @@ export const ReviewDrawer = (props: ReviewDrawerProps) => {
   const [provider, setProvider] = useState<AiProvider>(defaultConfig.provider);
   const [skill, setSkill] = useState<SkillChoice>(defaultConfig.skill);
   const [savedDefaultFeedback, setSavedDefaultFeedback] = useState(false);
-  const [running, setRunning] = useState(false);
-  const [runError, setRunError] = useState<string | null>(null);
+  const running = props.job?.running ?? false;
+  const runError = props.job?.error;
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -136,7 +139,7 @@ export const ReviewDrawer = (props: ReviewDrawerProps) => {
     setIncremental(false);
     setSkill(defaultConfig.skill);
     setSavedDefaultFeedback(false);
-    setRunError(null);
+
     setSubmitError(null);
     setEditingId(null);
   }, [pr?.id, defaultConfig.provider, defaultConfig.skill, session?.review.provider]);
@@ -195,8 +198,8 @@ export const ReviewDrawer = (props: ReviewDrawerProps) => {
       !window.confirm("Replace your draft, including edited findings, with a new review?")
     )
       return;
-    setRunning(true);
-    setRunError(null);
+    props.onJob(pr, { running: true, provider });
+
     setSubmitError(null);
     setEditingId(null);
     const res = await executeAiReview({
@@ -210,13 +213,12 @@ export const ReviewDrawer = (props: ReviewDrawerProps) => {
       model: modelsFor(defaultConfig)[provider] ?? "",
       skill,
       reposRoot: direct ? "" : defaultConfig.reposRoot,
-    });
-    setRunning(false);
-    if (!res.ok) {
-      setRunError(res.error);
-      return;
-    }
-
+    }).catch(() => ({
+      ok: false as const,
+      error: "Lost connection to the review provider. Try again.",
+    }));
+    props.onJob(pr, { running: false, provider, error: res.ok ? undefined : res.error });
+    if (!res.ok) return;
     onUpdateSession(pr.id, () => ({
       review: res.review,
       stagedIds: [],
@@ -508,15 +510,9 @@ export const ReviewDrawer = (props: ReviewDrawerProps) => {
           {running && (
             <div className="rounded-[10px] border border-dashed border-rule bg-sheet px-5 py-7">
               <p className="m-0 mb-1.5">
-                <strong>Running {providerLabels[provider]}…</strong>
+                <strong>Running {providerLabels[props.job?.provider ?? provider]}…</strong>
               </p>
-              <p className="m-0 text-muted">
-                {direct
-                  ? "Reviewing the GitHub diff with "
-                  : "Fetching the GitHub diff, checking for a local clone and reviewing with "}
-                {skill.kind === "builtin" ? "the model's built-in review" : `skill “${skill.name}”`}
-                .
-              </p>
+              <p>You can close this panel and continue working while Margin reviews this PR.</p>
             </div>
           )}
 

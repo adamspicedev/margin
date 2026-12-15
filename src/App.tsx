@@ -13,9 +13,9 @@ import { plural, timeAgo } from "./format.ts";
 import { Icon, type IconName } from "./Icon.tsx";
 import { History } from "./History.tsx";
 import { Logo } from "./Logo.tsx";
-import { diffAndNotify } from "./notify.ts";
+import { diffAndNotify, show } from "./notify.ts";
 import { PrRow } from "./PrRow.tsx";
-import { ReviewDrawer, type DrawerSession } from "./ReviewDrawer.tsx";
+import { ReviewDrawer, type DrawerSession, type ReviewJob } from "./ReviewDrawer.tsx";
 import { SettingsModal } from "./SettingsModal.tsx";
 import {
   isAiReviewConfig,
@@ -110,6 +110,7 @@ interface BoardProps {
   onRefresh: () => void;
   onOpenSettings: (trigger: HTMLButtonElement) => void;
   onOpenReview: (pr: PullRequest, trigger: HTMLButtonElement) => void;
+  jobs: Record<string, ReviewJob>;
   reviewSessions: Record<string, DrawerSession>;
   error: string | null;
   hideDrafts: boolean;
@@ -124,6 +125,7 @@ const Board = ({
   onOpenSettings,
   onOpenReview,
   reviewSessions,
+  jobs,
   error,
   hideDrafts,
   notify,
@@ -509,6 +511,7 @@ const Board = ({
                         item={item}
                         isNew={freshIds.has(item.pr.id)}
                         muted={isMuted(item)}
+                        job={jobs[item.pr.id]}
                         hasReviewDraft={Boolean(
                           reviewSessions[item.pr.id] && !reviewSessions[item.pr.id]?.submittedUrl,
                         )}
@@ -559,7 +562,30 @@ export const App = () => {
   const { state, refresh } = useDashboard(intervalMs);
   const viewer = state.kind === "ready" ? state.dashboard.viewer.login : "";
   const { reviewSessions, updateSession, warning, loaded } = useDrafts(viewer);
-  useEffect(() => setReview(null), [viewer]);
+  const [jobs, setJobs] = useState<Record<string, ReviewJob>>({});
+  const activeViewer = useRef(viewer);
+  const alertsEnabled = useRef(notify);
+  useEffect(() => {
+    alertsEnabled.current = notify;
+  }, [notify]);
+  useEffect(() => {
+    activeViewer.current = viewer;
+    setReview(null);
+    setJobs({});
+  }, [viewer]);
+  const onJob = (pr: PullRequest, job: ReviewJob) => {
+    if (viewer !== activeViewer.current) return;
+    setJobs((prev) => ({ ...prev, [pr.id]: job }));
+    if (!job.running && alertsEnabled.current)
+      show(
+        {
+          title: job.error ? "AI review failed" : "AI review ready",
+          body: pr.repo + " #" + pr.number + " · " + pr.title,
+        },
+        null,
+        "review-" + pr.id,
+      );
+  };
 
   const loadCapabilities = useCallback(async () => {
     try {
@@ -671,6 +697,7 @@ export const App = () => {
           onRefresh={refresh}
           onOpenSettings={openSettingsFromButton}
           onOpenReview={(pr, trigger) => setReview({ pr, trigger })}
+          jobs={jobs}
           reviewSessions={reviewSessions}
           error={state.error?.message ?? null}
           hideDrafts={hideDrafts}
@@ -679,6 +706,8 @@ export const App = () => {
         />
       )}
       <ReviewDrawer
+        job={review ? jobs[review.pr.id] : undefined}
+        onJob={onJob}
         pr={
           state.kind === "ready"
             ? (state.dashboard.items.find((i) => i.pr.id === review?.pr.id)?.pr ??
