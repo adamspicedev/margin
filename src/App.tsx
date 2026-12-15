@@ -11,6 +11,7 @@ import type {
 import { fetchAiCapabilities } from "./aiClient.ts";
 import { timeAgo } from "./format.ts";
 import { Icon, type IconName } from "./Icon.tsx";
+import { Palette } from "./Palette.tsx";
 import { History } from "./History.tsx";
 import { Logo } from "./Logo.tsx";
 import { diffAndNotify, show } from "./notify.ts";
@@ -419,6 +420,26 @@ const Board = ({
             <small>{matchingCount}</small>
           </h1>
           <div className="sync-controls">
+            <Palette
+              items={Object.values(grouped).flat()}
+              refresh={onRefresh}
+              search={() => searchInput.current?.focus()}
+              settings={() =>
+                document.querySelector<HTMLButtonElement>(".sidebar-footer button")?.click()
+              }
+              onChoose={(id) => {
+                clearFilters();
+                selectSection(snoozes[id] ? "snoozed" : "all");
+                requestAnimationFrame(() => {
+                  const row = document.querySelector<HTMLButtonElement>(
+                    `article[data-pr="${CSS.escape(id)}"] .show-details`,
+                  );
+                  if (row?.getAttribute("aria-expanded") === "false") row.click();
+                  row?.focus();
+                  row?.closest("article")?.scrollIntoView({ block: "start" });
+                });
+              }}
+            />
             <span className="sync-time" role="status">
               {refreshing ? "Syncing with GitHub…" : `Updated ${timeAgo(dashboard.fetchedAt)}`}
             </span>
