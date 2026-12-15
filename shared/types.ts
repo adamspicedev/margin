@@ -212,7 +212,9 @@ export interface SubmitReviewRequest {
   comments: SubmitReviewComment[];
 }
 
-export type SubmitReviewResult = { ok: true; reviewUrl: string } | { ok: false; error: string };
+export type SubmitReviewResult =
+  | { ok: true; reviewUrl: string }
+  | { ok: false; uncertain?: boolean; error: string };
 export interface PastPr {
   reviewed: boolean;
   title: string;

@@ -18,10 +18,16 @@ export const requestNotificationPermission = async () => {
 
 export const show = (alert: Pick<Alert, "title" | "body">, url: string | null, tag: string) => {
   if (window.prMonitor) {
-    void window.prMonitor.notify({ title: alert.title, body: alert.body, url });
+    void window.prMonitor.notify({ title: alert.title, body: alert.body, url })?.catch(() => {});
     return;
   }
-  const notification = new Notification(alert.title, { body: alert.body, tag });
+  if (!("Notification" in window) || Notification.permission !== "granted") return;
+  let notification: Notification;
+  try {
+    notification = new Notification(alert.title, { body: alert.body, tag });
+  } catch {
+    return;
+  }
   notification.onclick = () => {
     window.focus();
     if (url) window.open(url, "_blank", "noopener");

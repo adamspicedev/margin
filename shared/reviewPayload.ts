@@ -47,7 +47,13 @@ export const buildReviewPayload = (req: SubmitReviewRequest): BuiltReviewPayload
   return {
     commit_id: req.commitId,
     event: req.event,
-    body: finalBody,
+    body:
+      finalBody ||
+      (inline.length > 0 && req.event !== "APPROVE"
+        ? req.event === "REQUEST_CHANGES"
+          ? "Please address the inline feedback before merging."
+          : "Please see my inline feedback."
+        : ""),
     comments: inline,
   };
 };
