@@ -25,7 +25,11 @@ export function History() {
       try {
         const data: PastPr[] = window.prMonitor
           ? await window.prMonitor.history(q)
-          : await fetch("/api/history?q=" + encodeURIComponent(q)).then((res) => res.json());
+          : await fetch("/api/history?q=" + encodeURIComponent(q)).then((res) => {
+              if (!res.ok) throw new Error("History unavailable");
+              return res.json();
+            });
+        if (!Array.isArray(data)) throw new Error("History unavailable");
         if (live) setItems(data);
       } catch {
         if (live) setError(true);
@@ -62,7 +66,7 @@ export function History() {
             : !items
               ? "Searching…"
               : items.length
-                ? "Up to 50 recent matches"
+                ? "Recent matches"
                 : "No matching pull requests"}
         </p>
         {items?.map((pr) => (
@@ -74,6 +78,7 @@ export function History() {
             className="block border-t border-rule py-3 text-ink hover:text-blue-ink"
           >
             {pr.title}
+            {pr.reviewed ? " · Reviewed" : ""}
             <small className="block text-muted">
               {pr.repository.nameWithOwner} #{pr.number} · {pr.state.toLowerCase()} ·{" "}
               {timeAgo(pr.updatedAt)}

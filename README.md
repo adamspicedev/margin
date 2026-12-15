@@ -74,7 +74,7 @@ Choose a provider under **Settings → AI review**. Margin uses your GitHub logi
 
 ## Limits
 
-- Each search returns up to 50 PRs. The dashboard shows how many PRs were loaded if more matched.
+- Dashboard searches page through up to 1,000 results each, pausing after ten seconds or at 100 remaining API points. Refresh to retry incomplete searches. History combines up to 50 closed PRs you reviewed and 50 you were involved in per search. The dashboard shows how many PRs were loaded if more matched.
 - Threads read the last 20 comments and the first 50 threads per PR.
 - Dashboard refreshes count towards your GitHub GraphQL rate limit. Margin caches dashboard results for 15 seconds.
 
