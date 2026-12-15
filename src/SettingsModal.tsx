@@ -51,6 +51,8 @@ const resetAuth = async () => {
 };
 
 interface SettingsModalProps {
+  theme: string;
+  onTheme: (v: string) => void;
   rateLimit?: number;
   open: boolean;
   trigger: HTMLButtonElement | null;
@@ -222,6 +224,21 @@ export const SettingsModal = (props: SettingsModalProps) => {
                   >
                     <SwitchThumb className="settings-switch-thumb" />
                   </Switch>
+                </div>
+                <div className="preference-row">
+                  <div>
+                    <label htmlFor="appearance">Appearance</label>
+                  </div>
+                  <select
+                    id="appearance"
+                    className="settings-input settings-interval"
+                    value={props.theme}
+                    onChange={(e) => props.onTheme(e.target.value)}
+                  >
+                    <option value="system">System</option>
+                    <option value="dark">Dark</option>
+                    <option value="light">Light</option>
+                  </select>
                 </div>
                 <div className="preference-row">
                   <div>
