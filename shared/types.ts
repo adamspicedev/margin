@@ -217,3 +217,16 @@ export interface PastPr {
   state: string;
   updatedAt: string;
 }
+export interface DetailsInput {
+  repo: string;
+  number: number;
+  head: string;
+  since?: string;
+}
+export interface Details {
+  description: string;
+  comments: { url: string; login: string; body: string; path?: string }[];
+  checks: { name: string; state: string; url?: string }[];
+  files: { filename: string; patch?: string; additions: number; deletions: number }[];
+  incomplete: boolean;
+}

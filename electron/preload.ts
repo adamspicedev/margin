@@ -27,6 +27,7 @@ const bridge: DesktopBridge = {
   platform: process.platform,
   fetchDashboard: (force) =>
     ipcRenderer.invoke("dashboard:fetch", force) as Promise<DashboardResult>,
+  details: (input) => ipcRenderer.invoke("queue:details", input),
   history: (query) => ipcRenderer.invoke("queue:history", query),
   getAuthStatus: () => ipcRenderer.invoke("auth:status") as Promise<AuthStatus>,
   launchGhLogin: () => ipcRenderer.invoke("auth:login") as Promise<void>,

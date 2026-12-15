@@ -1585,3 +1585,30 @@ select {
   padding: 22px;
   border-radius: 14px;
 }
+.pr-inspector {
+  grid-column: 1/-1;
+  padding: 16px 24px;
+  font-size: 14px;
+  overflow-wrap: anywhere;
+  min-width: 0;
+  background: var(--color-paper);
+  max-height: 55dvh;
+  overflow: auto;
+}
+.pr-inspector summary,
+.file-heading {
+  cursor: pointer;
+  font-weight: 550;
+  padding: 7px 0;
+}
+.pr-inspector a {
+  color: var(--color-blue-ink);
+  text-decoration: underline;
+}
+.pr-inspector pre,
+.diff-preview {
+  overflow: auto;
+  padding: 10px;
+  background: var(--color-sheet);
+  font-size: 12px;
+}

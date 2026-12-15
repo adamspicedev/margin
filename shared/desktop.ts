@@ -24,6 +24,7 @@ export interface DesktopBridge {
   readonly isDesktop: true;
   readonly platform: string;
   fetchDashboard: (force: boolean) => Promise<DashboardResult>;
+  details(input: import("./types.ts").DetailsInput): Promise<import("./types.ts").Details>;
   history(query: string): Promise<import("./types.ts").PastPr[]>;
   getAuthStatus: () => Promise<AuthStatus>;
   launchGhLogin: () => Promise<void>;
