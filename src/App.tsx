@@ -26,6 +26,7 @@ import {
   useStored,
 } from "./storage.ts";
 import { bannerWarnClass, btnClass, btnQuietClass } from "./ui.ts";
+import { useDrafts } from "./drafts.ts";
 import { useDashboard } from "./useDashboard.ts";
 
 type SectionId = Bucket | "muted";
@@ -555,8 +556,10 @@ export const App = () => {
     pr: PullRequest;
     trigger: HTMLButtonElement;
   } | null>(null);
-  const [reviewSessions, setReviewSessions] = useState<Record<string, DrawerSession>>({});
   const { state, refresh } = useDashboard(intervalMs);
+  const viewer = state.kind === "ready" ? state.dashboard.viewer.login : "";
+  const { reviewSessions, updateSession, warning, loaded } = useDrafts(viewer);
+  useEffect(() => setReview(null), [viewer]);
 
   const loadCapabilities = useCallback(async () => {
     try {
@@ -586,20 +589,6 @@ export const App = () => {
   useEffect(() => {
     void loadCapabilities();
   }, [loadCapabilities]);
-
-  const updateSession = useCallback(
-    (prId: string, updater: (prev: DrawerSession | null) => DrawerSession | null) => {
-      setReviewSessions((current) => {
-        const next = updater(current[prId] ?? null);
-        if (!next) {
-          const { [prId]: _, ...rest } = current;
-          return rest;
-        }
-        return { ...current, [prId]: next };
-      });
-    },
-    [],
-  );
 
   useEffect(() => {
     const openSettings = () => {
@@ -670,7 +659,12 @@ export const App = () => {
           </div>
         </div>
       )}
-      {state.kind === "ready" && (
+      {warning && (
+        <p role="alert" className={bannerWarnClass}>
+          {warning}
+        </p>
+      )}
+      {state.kind === "ready" && loaded && (
         <Board
           dashboard={state.dashboard}
           refreshing={state.refreshing}
