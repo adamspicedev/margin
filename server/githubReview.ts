@@ -213,6 +213,7 @@ export const submitPullRequestReview = async (
     };
   }
 
+  let sent = false;
   try {
     const current = await githubRest({ path: `/repos/${req.repo}/pulls/${req.number}` });
     if (!current.ok) throw new Error("Cannot verify the latest PR commit. Refresh and try again.");
@@ -221,6 +222,7 @@ export const submitPullRequestReview = async (
       .parse(await current.json());
     if (state !== "open" || head.sha !== req.commitId)
       throw new Error("This PR changed or closed. Refresh and review the latest commit.");
+    sent = true;
     const res = await githubRest({
       path: `/repos/${req.repo}/pulls/${req.number}/reviews`,
       method: "POST",
@@ -229,6 +231,7 @@ export const submitPullRequestReview = async (
     if (!res.ok) {
       return {
         ok: false,
+        uncertain: res.status >= 500,
         error: `GitHub rejected the review (${res.status}): ${await readErrorText(res)}`,
       };
     }
@@ -236,7 +239,11 @@ export const submitPullRequestReview = async (
     clearDashboardCache();
     return { ok: true, reviewUrl: parsed.html_url };
   } catch (error) {
-    return { ok: false, error: error instanceof Error ? error.message : String(error) };
+    return {
+      ok: false,
+      uncertain: sent,
+      error: error instanceof Error ? error.message : String(error),
+    };
   }
 };
 

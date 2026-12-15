@@ -87,6 +87,7 @@ export interface DrawerSession {
   edits: Record<string, { title: string; body: string }>;
   verdict: ReviewEvent;
   summaryBody: string;
+  uncertain?: boolean;
   submittedUrl: string | null;
 }
 
@@ -146,12 +147,15 @@ export const ReviewDrawer = (props: ReviewDrawerProps) => {
     setProvider(session?.review.provider ?? defaultConfig.provider);
     setCopyStatus("");
     setIncremental(false);
-    setSkill(rule ?? defaultConfig.skill);
+
     setSavedDefaultFeedback(false);
 
     setSubmitError(null);
     setEditingId(null);
-  }, [rule, pr?.id, defaultConfig.provider, defaultConfig.skill, session?.review.provider]);
+  }, [pr?.id]);
+  useEffect(() => {
+    setSkill(rule ?? defaultConfig.skill);
+  }, [pr?.id, rule, defaultConfig.skill]);
 
   if (!pr) return null;
 
@@ -226,8 +230,10 @@ export const ReviewDrawer = (props: ReviewDrawerProps) => {
       ok: false as const,
       error: "Lost connection to the review provider. Try again.",
     }));
-    props.onJob(pr, { running: false, provider, error: res.ok ? undefined : res.error });
-    if (!res.ok) return;
+    if (!res.ok) {
+      props.onJob(pr, { running: false, provider, error: res.error });
+      return;
+    }
     onUpdateSession(pr.id, () => ({
       review: res.review,
       stagedIds: [],
@@ -236,6 +242,7 @@ export const ReviewDrawer = (props: ReviewDrawerProps) => {
       summaryBody: "",
       submittedUrl: null,
     }));
+    props.onJob(pr, { running: false, provider });
   };
 
   const toggleStaged = (commentId: string) => {
@@ -314,15 +321,25 @@ export const ReviewDrawer = (props: ReviewDrawerProps) => {
   const preview = buildReviewPayload(request);
   const handleSubmit = async () => {
     if (!canSubmit) return;
+    if (
+      session?.uncertain &&
+      !window.confirm(
+        "GitHub may have received your last submission. Have you checked GitHub and confirmed you want to retry?",
+      )
+    )
+      return;
     setSubmitting(true);
     setSubmitError(null);
     const result = await postReviewToGitHub(request).catch(() => ({
       ok: false as const,
+      uncertain: true,
       error: "Could not confirm submission. Check GitHub before retrying.",
     }));
     setSubmitting(false);
 
     if (!result.ok) {
+      if (result.uncertain)
+        onUpdateSession(pr.id, (prev) => (prev ? { ...prev, uncertain: true } : null));
       setSubmitError(result.error);
       return;
     }
@@ -777,6 +794,11 @@ export const ReviewDrawer = (props: ReviewDrawerProps) => {
                     ))}
                   </div>
                 </details>
+                {session?.uncertain && (
+                  <p className={bannerErrorClass}>
+                    Previous post unconfirmed. Check GitHub before retrying.
+                  </p>
+                )}
                 {submitError && <p className={bannerErrorClass}>{submitError}</p>}
 
                 <div>
