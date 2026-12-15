@@ -60,6 +60,8 @@ export const PrRow = (props: {
   muted: boolean;
   job?: import("./ReviewDrawer.tsx").ReviewJob;
   hasReviewDraft?: boolean;
+  snoozed?: string;
+  onSnooze: (when: import("./snooze.ts").When) => void;
   onToggleMute: () => void;
   onOpenReview: (trigger: HTMLButtonElement) => void;
 }) => {
@@ -126,6 +128,13 @@ export const PrRow = (props: {
           <time title={new Date(pr.updatedAt).toLocaleString()}>{timeAgo(pr.updatedAt)}</time>
           {pr.isDraft && <b>Draft</b>}
           {props.isNew && <b>New</b>}
+          {props.snoozed && (
+            <b>
+              {props.snoozed === "ci"
+                ? "Until checks pass"
+                : new Date(Number(props.snoozed)).toLocaleString()}
+            </b>
+          )}
           {props.muted && <b>Muted</b>}
           {ai !== "AI review" && <b>{ai}</b>}
           {reasons.map((r) =>
@@ -188,9 +197,32 @@ export const PrRow = (props: {
           >
             AI review
           </MenuItem>
-          <MenuItem value="mute" onSelect={props.onToggleMute}>
-            {props.muted ? "Unmute" : "Mute"}
-          </MenuItem>
+          {props.snoozed ? (
+            <MenuItem value="wake" onSelect={() => props.onSnooze("wake")}>
+              Return to queue
+            </MenuItem>
+          ) : (
+            !props.muted && (
+              <>
+                <MenuItem value="hour" onSelect={() => props.onSnooze("hour")}>
+                  Snooze for an hour
+                </MenuItem>
+                <MenuItem value="tomorrow" onSelect={() => props.onSnooze("tomorrow")}>
+                  Tomorrow at 9 am
+                </MenuItem>
+                {pr.checks !== "SUCCESS" && (
+                  <MenuItem value="ci" onSelect={() => props.onSnooze("ci")}>
+                    Until checks pass
+                  </MenuItem>
+                )}
+              </>
+            )
+          )}
+          {!props.snoozed && (
+            <MenuItem value="mute" onSelect={props.onToggleMute}>
+              {props.muted ? "Unmute" : "Mute"}
+            </MenuItem>
+          )}
         </MenuContent>
       </Menu>
       {expanded && (

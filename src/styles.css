@@ -1489,3 +1489,17 @@ select {
     min-width: 140px;
   }
 }
+.undo-bar {
+  position: fixed;
+  bottom: 20px;
+  left: 50%;
+  transform: translateX(-50%);
+  border-radius: 9px;
+  padding: 8px 15px;
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  background: var(--color-ink);
+  color: var(--color-sheet);
+  z-index: 5;
+}

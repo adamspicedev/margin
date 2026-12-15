@@ -27,10 +27,11 @@ import {
 } from "./storage.ts";
 import { bannerWarnClass, btnClass, btnQuietClass } from "./ui.ts";
 import { useDrafts } from "./drafts.ts";
+import { useSnoozes } from "./snooze.ts";
 import { useDashboard } from "./useDashboard.ts";
 
 import { z } from "zod";
-type SectionId = Bucket | "muted";
+type SectionId = Bucket | "muted" | "snoozed";
 
 const sections: {
   id: SectionId;
@@ -68,6 +69,13 @@ const sections: {
     description: "You’re up to date on these pull requests.",
   },
   {
+    id: "snoozed",
+    title: "Snoozed",
+    shortTitle: "Snoozed",
+    icon: "bell",
+    description: "Returns at your chosen time or after passing checks.",
+  },
+  {
     id: "muted",
     title: "Muted",
     shortTitle: "Muted",
@@ -82,7 +90,7 @@ const savedView = z.object({
   repo: z.string(),
   action: z.string(),
   attentionOnly: z.boolean(),
-  selectedSection: z.enum(["waiting", "mine", "changed", "quiet", "muted", "all"]),
+  selectedSection: z.enum(["waiting", "mine", "changed", "quiet", "muted", "snoozed", "all"]),
 });
 type View = z.infer<typeof savedView>;
 const attentionPriority: Partial<Record<Reason["kind"], number>> = {
@@ -161,6 +169,7 @@ const Board = ({
     {},
     isStringRecord,
   );
+  const { snoozes, snooze, undo } = useSnoozes(dashboard);
   const [freshIds, setFreshIds] = useState<Set<string>>(new Set());
   const lastFetched = useRef<string | null>(null);
 
@@ -172,7 +181,7 @@ const Board = ({
     const freshKeys = diffAndNotify({
       items: dashboard.items,
       enabled: notify,
-      isMuted,
+      isMuted: (item) => isMuted(item) || !!snoozes[item.pr.id],
     });
     setFreshIds(new Set(freshKeys.map((key) => key.split(":")[0] ?? "")));
     // Only a new fetch should trigger notifications, not toggling settings.
@@ -192,13 +201,16 @@ const Board = ({
       mine: [],
       quiet: [],
       muted: [],
+      snoozed: [],
     };
     dashboard.items
       .filter((item) => !(hideDrafts && item.pr.isDraft && item.bucket !== "mine"))
-      .forEach((item) => groups[isMuted(item) ? "muted" : item.bucket].push(item));
+      .forEach((item) =>
+        groups[snoozes[item.pr.id] ? "snoozed" : isMuted(item) ? "muted" : item.bucket].push(item),
+      );
     Object.values(groups).forEach((list) => list.sort(byUrgencyThenRecent));
     return groups;
-  }, [dashboard.items, hideDrafts, mutes]);
+  }, [dashboard.items, hideDrafts, mutes, snoozes]);
 
   const isFiltering = Boolean(query.trim() || repo || action);
   const clearFilters = () => {
@@ -208,7 +220,11 @@ const Board = ({
   };
   const visibleSections = sections
     .filter(({ id }) =>
-      attentionOnly ? id === "mine" : selectedSection === "all" || id === selectedSection,
+      attentionOnly
+        ? id === "mine"
+        : selectedSection === "all"
+          ? id !== "snoozed"
+          : id === selectedSection,
     )
     .map((section) => ({
       ...section,
@@ -241,7 +257,9 @@ const Board = ({
 
   const mineAttention = grouped.mine.filter((i) => urgency(i) > 0).length;
 
-  const totalCount = Object.values(grouped).reduce((total, items) => total + items.length, 0);
+  const totalCount =
+    Object.values(grouped).reduce((total, items) => total + items.length, 0) -
+    grouped.snoozed.length;
   const selectSection = (id: SectionId | "all") => {
     setSelectedSection(id);
     setAttentionOnly(false);
@@ -512,6 +530,14 @@ const Board = ({
               </p>
             ))}
 
+          {undo && (
+            <div role="status" className="undo-bar">
+              PR snoozed{" "}
+              <button className="ui-button ui-button-small" onClick={undo}>
+                Undo
+              </button>
+            </div>
+          )}
           <main id="pull-requests" tabIndex={-1} className="pr-sections">
             {matchingCount === 0 && (
               <div className="empty-state" role="status">
@@ -568,6 +594,8 @@ const Board = ({
                         key={item.pr.id}
                         item={item}
                         isNew={freshIds.has(item.pr.id)}
+                        snoozed={snoozes[item.pr.id]}
+                        onSnooze={(when) => snooze(item.pr.id, when)}
                         muted={isMuted(item)}
                         job={jobs[item.pr.id]}
                         hasReviewDraft={Boolean(
