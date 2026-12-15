@@ -117,6 +117,7 @@ export const ReviewDrawer = (props: ReviewDrawerProps) => {
     onSubmitted,
   } = props;
 
+  const [copyStatus, setCopyStatus] = useState("");
   const [incremental, setIncremental] = useState(false);
   const [provider, setProvider] = useState<AiProvider>(defaultConfig.provider);
   const [skill, setSkill] = useState<SkillChoice>(defaultConfig.skill);
@@ -130,6 +131,7 @@ export const ReviewDrawer = (props: ReviewDrawerProps) => {
   useEffect(() => {
     if (!pr) return;
     setProvider(session?.review.provider ?? defaultConfig.provider);
+    setCopyStatus("");
     setIncremental(false);
     setSkill(defaultConfig.skill);
     setSavedDefaultFeedback(false);
@@ -151,6 +153,20 @@ export const ReviewDrawer = (props: ReviewDrawerProps) => {
   const summaryBody = session?.summaryBody ?? "";
   const submittedUrl = session?.submittedUrl ?? null;
 
+  const copyFindings = async (findings: AiReviewComment[]) => {
+    const text = findings
+      .map((c) => {
+        const { title, body } = edits[c.id] ?? c;
+        return `**${title}** · ${c.path}${c.line ? ":" + c.line : ""}\n\n${body}`;
+      })
+      .join("\n\n---\n\n");
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopyStatus("Copied " + plural(findings.length, "finding"));
+    } catch {
+      setCopyStatus("Clipboard unavailable");
+    }
+  };
   const isDefaultSkill = sameSkill(skill, defaultConfig.skill);
 
   const handlePickCustomSkill = async () => {
@@ -419,6 +435,7 @@ export const ReviewDrawer = (props: ReviewDrawerProps) => {
         </div>
 
         <div className="flex flex-1 flex-col gap-3.5 overflow-y-auto px-[22px] pt-[18px] pb-6">
+          {copyStatus && <span role="status">{copyStatus}</span>}
           {runError && <p className={bannerErrorClass}>{runError}</p>}
 
           {!running && !review && !runError && (
@@ -511,6 +528,13 @@ export const ReviewDrawer = (props: ReviewDrawerProps) => {
                   <div className="flex gap-3">
                     {review.comments.length > 0 && (
                       <>
+                        <button
+                          type="button"
+                          className={linkBtnClass}
+                          onClick={() => copyFindings(review.comments)}
+                        >
+                          Copy all
+                        </button>
                         <button type="button" className={linkBtnClass} onClick={stageAll}>
                           Add all ({review.comments.length})
                         </button>
@@ -572,6 +596,13 @@ export const ReviewDrawer = (props: ReviewDrawerProps) => {
                             )}
                           </div>
                           <div className="flex items-center gap-2.5">
+                            <button
+                              type="button"
+                              className={linkBtnClass}
+                              onClick={() => copyFindings([comment])}
+                            >
+                              Copy
+                            </button>
                             <button
                               type="button"
                               className={linkBtnClass}
