@@ -28,7 +28,7 @@ export function PrDetails({ pr }: { pr: PullRequest }) {
     return () => {
       live = false;
     };
-  }, [repo, number, head, since]);
+  }, [repo, number, head, since, pr.updatedAt, pr.checks]);
   return (
     <div className="pr-inspector">
       {pr.myReview?.oid && pr.myReview.oid !== head && (

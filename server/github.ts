@@ -57,10 +57,12 @@ const graphqlResponse = z.object({
 export const graphql = async (args: {
   query: string;
   variables?: Record<string, unknown>;
+  signal?: AbortSignal;
   retried?: boolean;
 }): Promise<unknown> => {
   const token = await getToken();
   const res = await fetch("https://api.github.com/graphql", {
+    signal: args.signal,
     method: "POST",
     headers: {
       Authorization: `Bearer ${token}`,
@@ -430,6 +432,7 @@ export const fetchDashboardData = async () => {
       seen.add(cursor);
       try {
         const next = await graphql({
+          signal: AbortSignal.timeout(Math.max(1, deadline - Date.now())),
           query: `query More($login:String!, $q:String!, $cursor:String!){
           rateLimit {remaining resetAt}
           page:search(query:$q,type:ISSUE,first:50,after:$cursor){

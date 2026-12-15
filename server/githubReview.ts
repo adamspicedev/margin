@@ -174,6 +174,8 @@ export const fetchPrForReview = async (args: {
       "Incremental review. Only report issues introduced by changes since " + args.since + ".",
     );
   }
+  if (!included.size)
+    throw new Error("No code patches fit this review. Check omitted or binary files on GitHub.");
   if (truncatedCount > 0) {
     sections.push(
       `[Diff truncated: ${truncatedCount} additional file(s) omitted to stay within prompt budget.]`,
