@@ -11,6 +11,7 @@ import type {
 import { fetchAiCapabilities } from "./aiClient.ts";
 import { plural, timeAgo } from "./format.ts";
 import { Icon, type IconName } from "./Icon.tsx";
+import { History } from "./History.tsx";
 import { Logo } from "./Logo.tsx";
 import { diffAndNotify } from "./notify.ts";
 import { PrRow } from "./PrRow.tsx";
@@ -254,6 +255,7 @@ const Board = ({
                 <span className="nav-count">{grouped[section.id].length}</span>
               </button>
             ))}
+            <History />
           </nav>
           <div className="sidebar-note">
             <span className={`connection-dot ${error ? "connection-warning" : ""}`} />

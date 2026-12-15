@@ -6,7 +6,7 @@ import { z } from "zod";
 import { providerIds } from "../shared/providers.ts";
 import { getAiCapabilities, runAiReview } from "./ai.ts";
 import { clearDashboardCache, getDashboard, toApiError } from "./dashboard.ts";
-import { clearAuthCache, getAuthStatus, launchGhLogin } from "./github.ts";
+import { fetchHistory, clearAuthCache, getAuthStatus, launchGhLogin } from "./github.ts";
 import { submitPullRequestReview } from "./githubReview.ts";
 
 const port = Number(process.env.PORT ?? 4317);
@@ -24,6 +24,7 @@ app.get("/api/dashboard", async (c) => {
   }
 });
 
+app.get("/api/history", async (c) => c.json(await fetchHistory(c.req.query("q") ?? "")));
 app.get("/api/auth/status", async (c) => c.json(await getAuthStatus()));
 
 app.post("/api/auth/login", async (c) => {
