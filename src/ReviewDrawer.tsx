@@ -146,7 +146,7 @@ export const ReviewDrawer = (props: ReviewDrawerProps) => {
     if (!pr) return;
     setProvider(session?.review.provider ?? defaultConfig.provider);
     setCopyStatus("");
-    setIncremental(false);
+    setIncremental(!!session?.review.since);
 
     setSavedDefaultFeedback(false);
 
@@ -328,6 +328,7 @@ export const ReviewDrawer = (props: ReviewDrawerProps) => {
       )
     )
       return;
+    onUpdateSession(pr.id, (prev) => (prev ? { ...prev, uncertain: true } : null));
     setSubmitting(true);
     setSubmitError(null);
     const result = await postReviewToGitHub(request).catch(() => ({
@@ -338,13 +339,16 @@ export const ReviewDrawer = (props: ReviewDrawerProps) => {
     setSubmitting(false);
 
     if (!result.ok) {
-      if (result.uncertain)
-        onUpdateSession(pr.id, (prev) => (prev ? { ...prev, uncertain: true } : null));
+      onUpdateSession(pr.id, (prev) =>
+        prev ? { ...prev, uncertain: !!result.uncertain || !!session?.uncertain } : null,
+      );
       setSubmitError(result.error);
       return;
     }
 
-    onUpdateSession(pr.id, (prev) => (prev ? { ...prev, submittedUrl: result.reviewUrl } : prev));
+    onUpdateSession(pr.id, (prev) =>
+      prev ? { ...prev, uncertain: false, submittedUrl: result.reviewUrl } : prev,
+    );
     onSubmitted();
   };
 
@@ -356,6 +360,7 @@ export const ReviewDrawer = (props: ReviewDrawerProps) => {
     !stale &&
     Boolean(review) &&
     !submitting &&
+    stagedComments.every((c) => !!c.body.trim() || !!c.title.trim()) &&
     (verdict === "APPROVE" || stagedCount > 0 || summaryBody.trim().length > 0);
 
   return (
@@ -794,7 +799,7 @@ export const ReviewDrawer = (props: ReviewDrawerProps) => {
                     ))}
                   </div>
                 </details>
-                {session?.uncertain && (
+                {session?.uncertain && !submitting && (
                   <p className={bannerErrorClass}>
                     Previous post unconfirmed. Check GitHub before retrying.
                   </p>
