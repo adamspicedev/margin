@@ -57,6 +57,7 @@ const ReviewerChip = ({ reviewer }: { reviewer: Reviewer }) => {
 export const PrRow = (props: {
   item: Item;
   isNew: boolean;
+  markRead: () => void;
   muted: boolean;
   job?: import("./ReviewDrawer.tsx").ReviewJob;
   hasReviewDraft?: boolean;
@@ -116,7 +117,7 @@ export const PrRow = (props: {
       </span>
       <div className="pr-main min-w-0">
         <h3>
-          <a href={pr.url} target="_blank" rel="noreferrer">
+          <a onClick={props.markRead} href={pr.url} target="_blank" rel="noreferrer">
             {pr.title}
           </a>
         </h3>
@@ -150,7 +151,10 @@ export const PrRow = (props: {
         className="show-details"
         data-action={reason}
         aria-expanded={expanded}
-        onClick={() => setExpanded(!expanded)}
+        onClick={() => {
+          setExpanded(!expanded);
+          props.markRead();
+        }}
       >
         <Icon name="arrow" size={14} />
         {label}
@@ -186,6 +190,11 @@ export const PrRow = (props: {
           >
             Open on GitHub
           </MenuItem>
+          {props.isNew && (
+            <MenuItem value="read" onSelect={props.markRead}>
+              Mark read
+            </MenuItem>
+          )}
           <MenuItem value="link" onSelect={copyLink}>
             Copy link
           </MenuItem>
