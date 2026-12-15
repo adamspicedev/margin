@@ -128,6 +128,8 @@ export const prNode = z.object({
   additions: z.number(),
   deletions: z.number(),
   headRefOid: z.string(),
+  mergeStateStatus: z.string().nullable().optional(),
+  reviewDecision: z.string().nullable().optional(),
   mergeable: z.enum(["MERGEABLE", "CONFLICTING", "UNKNOWN"]),
   author: z.object({ login: z.string(), avatarUrl: z.string() }).nullable(),
   repository: z.object({ nameWithOwner: z.string() }),
@@ -228,6 +230,8 @@ const dashboardQuery = /* GraphQL */ `
     deletions
     headRefOid
     mergeable
+    mergeStateStatus
+    reviewDecision
     author {
       login
       avatarUrl

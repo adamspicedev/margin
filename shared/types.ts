@@ -43,7 +43,7 @@ export interface ThreadSummary {
 // the count is commits dated after your review rather than an exact diff.
 export type SinceReview =
   | { kind: "exact"; newCommits: number }
-  | { kind: "rewritten"; newCommits: number };
+  | { kind: "rewritten" | "unknown"; newCommits: number };
 
 export type Reason =
   | { kind: "review-requested"; teams: string[] }
