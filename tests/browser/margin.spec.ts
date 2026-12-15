@@ -189,11 +189,11 @@ test("muting survives reload and new activity returns the PR to the queue", asyn
   const first = page.getByRole("link", { name: firstTitle });
   const row = page.locator("article").filter({ has: first });
   await expect(first).toBeVisible();
-  await row.getByRole("button", { name: "Mute", exact: true }).click();
-  await expect(page.getByRole("button", { name: "Unmute", exact: true })).toBeVisible();
+  await row.getByRole("button", { name: /Actions for/ }).click();
+  await page.getByRole("menuitem", { name: "Mute", exact: true }).click();
+  await expect(page.locator("#muted article")).toHaveCount(1);
   await page.reload();
-  await expect(page.getByRole("button", { name: "Unmute", exact: true })).toBeVisible();
-
+  await expect(page.locator("#muted article")).toHaveCount(1);
   data = {
     ...data,
     items: [
@@ -202,7 +202,7 @@ test("muting survives reload and new activity returns the PR to the queue", asyn
     ],
   };
   await page.getByRole("button", { name: "Refresh", exact: true }).click();
-  await expect(page.getByRole("button", { name: "Unmute", exact: true })).toHaveCount(0);
+  await expect(page.locator("#muted article")).toHaveCount(0);
   await expect(first).toBeVisible();
 });
 

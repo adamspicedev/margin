@@ -51,6 +51,7 @@ const resetAuth = async () => {
 };
 
 interface SettingsModalProps {
+  rateLimit?: number;
   open: boolean;
   trigger: HTMLButtonElement | null;
   onClose: () => void;
@@ -444,6 +445,11 @@ export const SettingsModal = (props: SettingsModalProps) => {
           </TabsPanel>
 
           <TabsPanel value="account" className="settings-page">
+            {props.rateLimit !== undefined && (
+              <p className="text-muted text-xs">
+                {props.rateLimit.toLocaleString()} GitHub API points remaining
+              </p>
+            )}
             <div className="settings-page-heading">
               <h2>Your GitHub connection</h2>
               <p>Margin connects through the GitHub CLI account on this computer.</p>
