@@ -1576,3 +1576,12 @@ select {
     min-width: 65px;
   }
 }
+.history-dialog {
+  width: min(600px, 94vw);
+  max-height: 80dvh;
+  overflow: auto;
+  background: var(--color-sheet);
+  color: var(--color-ink);
+  padding: 22px;
+  border-radius: 14px;
+}

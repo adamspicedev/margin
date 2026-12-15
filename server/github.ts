@@ -443,3 +443,22 @@ export const fetchDashboardData = async () => {
   }
   return result;
 };
+
+export async function fetchHistory(query: string) {
+  const terms = query.slice(0, 120).replace(/[^\p{L}\p{N} ._-]/gu, " ");
+  const result = await graphql({
+    query: `query History($q:String!){search(query:$q,type:ISSUE,first:50){nodes{... on PullRequest {title number url repository{nameWithOwner} state updatedAt}}}}`,
+    variables: { q: `is:pr is:closed involves:@me sort:updated-desc ${terms}` },
+  });
+  return z
+    .object({
+      search: z.object({
+        nodes: z.array(
+          prNode
+            .pick({ title: true, number: true, url: true, repository: true, updatedAt: true })
+            .extend({ state: z.string() }),
+        ),
+      }),
+    })
+    .parse(result).search.nodes;
+}
