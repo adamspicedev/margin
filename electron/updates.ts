@@ -35,9 +35,9 @@ export function checkUpdates(interactive = false) {
     finish("Could not check for updates. Try again later.");
   }
 }
-export function startUpdates() {
+export function startUpdates(onQuit: () => void) {
   autoUpdater.on("before-quit-for-update", () => {
-    app.emit("before-quit");
+    onQuit();
   });
   autoUpdater.on("error", () =>
     finish("Could not download an update. Check your connection and installation location."),
