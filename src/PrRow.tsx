@@ -60,6 +60,7 @@ export const PrRow = (props: {
   item: Item;
   isNew: boolean;
   muted: boolean;
+  job?: import("./ReviewDrawer.tsx").ReviewJob;
   hasReviewDraft?: boolean;
   onToggleMute: () => void;
   onOpenReview: (trigger: HTMLButtonElement) => void;
@@ -152,7 +153,13 @@ export const PrRow = (props: {
             onClick={(event) => props.onOpenReview(event.currentTarget)}
           >
             <Icon name="sparkle" size={13} />
-            {props.hasReviewDraft ? "AI review · draft" : "AI review"}
+            {props.job?.running
+              ? "Reviewing…"
+              : props.job?.error
+                ? "Review failed"
+                : props.hasReviewDraft
+                  ? "AI review · draft"
+                  : "AI review"}
           </button>
           <button
             type="button"
