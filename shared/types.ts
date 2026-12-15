@@ -158,6 +158,7 @@ export type ReviewSeverity = "critical" | "warning" | "suggestion" | "nit";
 export type ReviewEvent = "APPROVE" | "REQUEST_CHANGES" | "COMMENT";
 
 export interface AiReviewComment {
+  snippet?: string;
   id: string;
   path: string;
   line: number | null;
@@ -179,6 +180,7 @@ export interface AiReviewRequest {
 }
 
 export interface AiReviewOutput {
+  coverage?: { included: string[]; omitted: string[]; unloaded: number };
   since?: string;
   summary: string;
   recommendedVerdict: ReviewEvent;

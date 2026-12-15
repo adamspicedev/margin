@@ -720,6 +720,10 @@ export const runAiReview = async (
 
     const comments: AiReviewComment[] = parsed.comments.map((c, idx) => {
       const patch = pr.patchesByPath.get(c.path);
+      const lines = pr.included.get(c.path)?.annotated.split("\n") ?? [];
+      const at = lines.findIndex((l) =>
+        l.startsWith((c.side === "RIGHT" ? "R" : "L") + c.line + " "),
+      );
       const resolved = resolveCommentLocation({
         patch,
         line: c.line > 0 ? c.line : null,
@@ -727,6 +731,13 @@ export const runAiReview = async (
       });
       return {
         id: `c-${idx}`,
+        snippet:
+          at < 0
+            ? undefined
+            : lines
+                .slice(Math.max(at - 3, 0), at + 4)
+                .join("\n")
+                .slice(0, 1800),
         path: c.path,
         line: resolved.line,
         side: resolved.side,
@@ -751,6 +762,7 @@ export const runAiReview = async (
       localRepoPath,
       commitId: pr.commitId,
       since: req.since,
+      coverage: { included: [...pr.included.keys()], omitted: pr.omitted, unloaded: pr.unloaded },
       durationMs: Date.now() - startedAt,
     };
 
