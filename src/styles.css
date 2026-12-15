@@ -1474,3 +1474,18 @@ select {
     min-height: 0;
   }
 }
+.saved-view {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 28px;
+}
+.saved-view .nav-item {
+  min-width: 0;
+}
+.saved-view .nav-item svg {
+  flex-shrink: 0;
+}
+@media (max-width: 760px) {
+  .saved-view {
+    min-width: 140px;
+  }
+}
