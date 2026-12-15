@@ -82,6 +82,7 @@ const sameSkill = (a: SkillChoice, b: SkillChoice) => {
 };
 
 export interface DrawerSession {
+  revision?: string;
   review: AiReviewOutput;
   stagedIds: string[];
   edits: Record<string, { title: string; body: string }>;
@@ -93,6 +94,7 @@ export interface DrawerSession {
 
 export type ReviewJob = { running: boolean; provider: AiProvider; error?: string };
 interface ReviewDrawerProps {
+  claimSubmission: (id: string) => Promise<boolean>;
   job?: ReviewJob;
   onJob: (pr: PullRequest, job: ReviewJob) => void;
   pr: PullRequest | null;
@@ -328,9 +330,16 @@ export const ReviewDrawer = (props: ReviewDrawerProps) => {
       )
     )
       return;
-    onUpdateSession(pr.id, (prev) => (prev ? { ...prev, uncertain: true } : null));
+
     setSubmitting(true);
     setSubmitError(null);
+    if (!(await props.claimSubmission(pr.id))) {
+      setSubmitting(false);
+      setSubmitError(
+        "Could not reserve this draft. Check GitHub and reload Margin before trying again.",
+      );
+      return;
+    }
     const result = await postReviewToGitHub(request).catch(() => ({
       ok: false as const,
       uncertain: true,

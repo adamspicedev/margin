@@ -751,7 +751,7 @@ export const App = () => {
   } | null>(null);
   const { state, refresh } = useDashboard(intervalMs);
   const viewer = state.kind === "ready" ? state.dashboard.viewer.login : "";
-  const { reviewSessions, updateSession, warning, loaded } = useDrafts(viewer);
+  const { claimSubmission, reviewSessions, updateSession, warning, loaded } = useDrafts(viewer);
   const [jobs, setJobs] = useState<Record<string, ReviewJob>>({});
   const activeViewer = useRef(viewer);
   const [rules, setRules] = useAlertRules();
@@ -917,6 +917,7 @@ export const App = () => {
         capabilities={capabilities}
         defaultConfig={aiConfig}
         session={review ? (reviewSessions[review.pr.id] ?? null) : null}
+        claimSubmission={claimSubmission}
         onUpdateSession={updateSession}
         onSaveDefaultSkill={(skill) => setAiConfig((c) => ({ ...c, skill }))}
         onClose={() => setReview(null)}
