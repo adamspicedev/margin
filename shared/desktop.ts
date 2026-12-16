@@ -1,3 +1,4 @@
+import type { OnReviewProgress } from "./reviewProgress.ts";
 import type { DirectProvider } from "./providers.ts";
 import type {
   AiCapabilities,
@@ -31,7 +32,7 @@ export interface DesktopBridge {
   resetAuthCache: () => Promise<void>;
   getAiCapabilities: () => Promise<AiCapabilities>;
   setReviewKey: (provider: DirectProvider, key: string | null) => Promise<void>;
-  runAiReview: (req: AiReviewRequest) => Promise<AiReviewResult>;
+  runAiReview: (req: AiReviewRequest, onProgress: OnReviewProgress) => Promise<AiReviewResult>;
   submitReview: (req: SubmitReviewRequest) => Promise<SubmitReviewResult>;
   pickFile: (args?: { title?: string; extensions?: string[] }) => Promise<string | null>;
   pickDirectory: (args?: { title?: string }) => Promise<string | null>;

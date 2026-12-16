@@ -1625,3 +1625,26 @@ button.row-action:hover {
     font-size: 11px;
   }
 }
+.review-trigger:disabled {
+  filter: none;
+  opacity: 1;
+  color: var(--color-blue-ink);
+  background: var(--color-blue-soft);
+  border-color: var(--color-blue-soft);
+}
+.review-sweep[data-indeterminate] {
+  background: var(--color-blue);
+  border-radius: inherit;
+  width: 35%;
+  animation: review-sweep 2.1s ease-in-out infinite alternate;
+}
+@keyframes review-sweep {
+  to {
+    transform: translateX(185%);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .review-sweep[data-indeterminate] {
+    width: 100%;
+  }
+}

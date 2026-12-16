@@ -235,7 +235,14 @@ ipcMain.handle("ai:capabilities", () => getAiCapabilities(savedKeys));
 
 ipcMain.handle("ai:set-key", (_event, provider, key) => setReviewKey(provider, key));
 
-ipcMain.handle("ai:review", (_event, req: AiReviewRequest) => runAiReview(req, savedKeys));
+ipcMain.on("ai:review", async (event, req: AiReviewRequest, id: string) => {
+  // An invoke response can overtake the final progress event. Keep both on the same channel.
+  const channel = `ai:progress:${id}`;
+  const result = await runAiReview(req, savedKeys, (progress) => {
+    if (!event.sender.isDestroyed()) event.reply(channel, progress);
+  });
+  if (!event.sender.isDestroyed()) event.reply(channel, result);
+});
 
 ipcMain.handle("review:submit", (_event, req: SubmitReviewRequest) => submitPullRequestReview(req));
 

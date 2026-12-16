@@ -1,3 +1,9 @@
+import {
+  responseLines,
+  reviewStreamType,
+  type OnReviewProgress,
+  type ReviewProgress,
+} from "../shared/reviewProgress.ts";
 import type {
   AiCapabilities,
   AiReviewRequest,
@@ -13,14 +19,26 @@ export const fetchAiCapabilities = async (): Promise<AiCapabilities> => {
   return (await res.json()) as AiCapabilities;
 };
 
-export const executeAiReview = async (req: AiReviewRequest): Promise<AiReviewResult> => {
-  if (window.prMonitor) return window.prMonitor.runAiReview(req);
+export const executeAiReview = async (
+  req: AiReviewRequest,
+  onProgress: OnReviewProgress,
+): Promise<AiReviewResult> => {
+  if (window.prMonitor) return window.prMonitor.runAiReview(req, onProgress);
   const res = await fetch("/api/ai/review", {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: { "Content-Type": "application/json", Accept: reviewStreamType },
     body: JSON.stringify(req),
   });
-  return (await res.json()) as AiReviewResult;
+  if (!res.headers.get("content-type")?.startsWith(reviewStreamType)) {
+    return (await res.json()) as AiReviewResult;
+  }
+  for await (const line of responseLines(res)) {
+    if (!line) continue;
+    const event = JSON.parse(line) as ReviewProgress | AiReviewResult;
+    if ("ok" in event) return event;
+    onProgress(event);
+  }
+  throw new Error("Review connection closed before the result arrived.");
 };
 
 export const postReviewToGitHub = async (req: SubmitReviewRequest): Promise<SubmitReviewResult> => {

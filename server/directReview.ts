@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { responseLines, type OnReviewProgress } from "../shared/reviewProgress.ts";
 import { directProviders, providerLabels, type DirectProvider } from "../shared/providers.ts";
 
 export interface SavedKeys {
@@ -43,6 +44,48 @@ const reviewText = (provider: DirectProvider, data: unknown) => {
   return response.data.content.find((part) => part.type === "text")?.text;
 };
 
+const readStream = async (
+  response: Response,
+  provider: DirectProvider,
+  progress: OnReviewProgress,
+) => {
+  let text = "";
+  let stopReason: string | undefined;
+  let lastUpdate = 0;
+  for await (const line of responseLines(response)) {
+    if (!line.startsWith("data:")) continue;
+    const event = JSON.parse(line.slice(5));
+    if (
+      event.type === "error" ||
+      event.type === "response.failed" ||
+      event.type === "response.incomplete"
+    )
+      return;
+    if (event.type === "response.created" || event.type === "message_start")
+      progress({ stage: "reviewing" });
+
+    if (provider === "openai") {
+      if (event.type === "response.completed") return reviewText(provider, event.response);
+      if (event.type !== "response.output_text.delta" || typeof event.delta !== "string") continue;
+      text += event.delta;
+    } else {
+      if (event.type === "message_delta") stopReason = event.delta?.stop_reason;
+      if (event.type === "message_stop") return stopReason === "end_turn" ? text : undefined;
+      if (
+        event.type !== "content_block_delta" ||
+        event.delta?.type !== "text_delta" ||
+        typeof event.delta.text !== "string"
+      )
+        continue;
+      text += event.delta.text;
+    }
+    if (Date.now() - lastUpdate >= 250) {
+      progress({ stage: "writing", characters: text.length });
+      lastUpdate = Date.now();
+    }
+  }
+};
+
 export const runDirectReview = async (args: {
   provider: DirectProvider;
   key: string;
@@ -50,6 +93,7 @@ export const runDirectReview = async (args: {
   prompt: string;
   schema: object;
   timeoutMs: number;
+  onProgress?: OnReviewProgress;
 }): Promise<unknown> => {
   const { provider, prompt, key, schema } = args;
   const label = providerLabels[provider];
@@ -77,19 +121,24 @@ export const runDirectReview = async (args: {
       };
   const signal = AbortSignal.timeout(args.timeoutMs);
   let response: Response;
-  let data: unknown;
+  let text: string | undefined;
   try {
     response = await fetch(
       openai ? "https://api.openai.com/v1/responses" : "https://api.anthropic.com/v1/messages",
       {
         method: "POST",
         headers,
-        body: JSON.stringify(body),
+        body: JSON.stringify(args.onProgress ? { ...body, stream: true } : body),
         signal,
         redirect: "error",
       },
     );
-    if (response.ok) data = await response.json();
+    if (response.ok) {
+      text =
+        args.onProgress && response.headers.get("content-type")?.startsWith("text/event-stream")
+          ? await readStream(response, provider, args.onProgress)
+          : reviewText(provider, await response.json());
+    }
   } catch {
     throw new Error(
       signal.aborted
@@ -107,7 +156,6 @@ export const runDirectReview = async (args: {
           : "Check the model and request size.";
     throw new Error(`${label} rejected the review (HTTP ${response.status}). ${hint}`);
   }
-  const text = reviewText(provider, data);
   if (!text) throw new Error(`${label} did not return a complete review.`);
   try {
     return JSON.parse(text);

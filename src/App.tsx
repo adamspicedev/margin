@@ -920,7 +920,7 @@ export const App = () => {
         claimSubmission={claimSubmission}
         onUpdateSession={updateSession}
         onSaveDefaultSkill={(skill) => setAiConfig((c) => ({ ...c, skill }))}
-        onClose={() => setReview(null)}
+        onClose={() => setReview((current) => (current === review ? null : current))}
         onSubmitted={() => void refresh()}
       />
       <SettingsModal

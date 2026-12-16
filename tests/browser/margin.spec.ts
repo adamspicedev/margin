@@ -264,6 +264,112 @@ test("a GitHub authentication failure offers recovery actions", async ({ page },
   await capture(page, info, "GitHub sign-in recovery");
 });
 
+test("review activity streams before results and stays with its pull request", async ({
+  page,
+}, info) => {
+  await mockDashboard(page);
+  await page.evaluate(() => {
+    const original = window.fetch;
+    window.fetch = (input, init) => {
+      if (input !== "/api/ai/review") return original(input, init);
+      const stream = new ReadableStream({
+        start(controller) {
+          const send = (data: unknown) =>
+            controller.enqueue(new TextEncoder().encode(JSON.stringify(data) + "\n"));
+          send({ stage: "fetching" });
+          send({ stage: "context", changedFiles: 3, additions: 34, deletions: 8, local: true });
+          send({ stage: "reviewing" });
+          window.addEventListener("review-event", (event) => send((event as CustomEvent).detail));
+        },
+      });
+      return Promise.resolve(
+        new Response(stream, { headers: { "Content-Type": "application/x-ndjson" } }),
+      );
+    };
+  });
+  const send = (data: unknown) =>
+    page.evaluate((detail) => {
+      window.dispatchEvent(new CustomEvent("review-event", { detail }));
+    }, data);
+  const open = (name: string) =>
+    page
+      .locator("article")
+      .filter({ has: page.getByRole("link", { name }) })
+      .getByRole("button", { name: /^(AI review|Reviewing…)/ })
+      .click();
+  await open(firstTitle);
+  const dialog = page.getByRole("dialog");
+  const snapshot = await page.evaluate(async () => {
+    const modulePath = "/tests/browser/reviewAgent.ts";
+    const { agent } = await import(modulePath);
+    return {
+      controls: agent.snapshot(),
+      attempt: await agent.act({ steps: [{ ref: "Run AI review", action: "press" }] }),
+    };
+  });
+  expect(snapshot.controls).toContainEqual(expect.objectContaining({ label: "Run AI review" }));
+  expect(snapshot.attempt.ok).toBe(false);
+  await dialog.getByRole("button", { name: "Run AI review" }).click();
+  const activity = dialog.getByRole("region", { name: "Review activity" });
+  await expect(activity.getByRole("progressbar", { name: "Reviewing changes" })).toBeVisible();
+  await expect(dialog.getByRole("button", { name: "Reviewing…" })).toBeDisabled();
+  await expect(activity.getByText("3 changed files")).toBeVisible();
+  await expect(activity.getByText("Local checkout available")).toBeVisible();
+  await send({ stage: "tool", action: "search" });
+  await send({ stage: "tool", action: "search" });
+  await expect(activity.getByText("Search ×2")).toBeVisible();
+  await send({ stage: "tool", action: "read", file: "src/booking.ts" });
+  await expect(activity.getByText("src/booking.ts")).toBeVisible();
+  await expect(activity.getByLabel("Elapsed time")).not.toHaveText("0:00");
+  await capture(page, info, "live review");
+  await page.keyboard.press("Escape");
+  await expect(page.locator("article").getByRole("button", { name: "Reviewing…" })).toBeFocused();
+  await open(ownTitle);
+  await expect(activity).toHaveCount(0);
+  await expect(dialog.getByRole("button", { name: "Run AI review" })).toBeEnabled();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("button", { name: "AI review", exact: true })).toBeFocused();
+  await open(firstTitle);
+  await expect(activity.getByText("src/booking.ts")).toBeVisible();
+  await page.setViewportSize({ width: 390, height: 860 });
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await expect(activity.locator("[data-slot=progress-indicator]")).toHaveCSS(
+    "animation-name",
+    "none",
+  );
+  await capture(page, info, "live review compact");
+  await send({ stage: "writing", characters: 483 });
+  await expect(activity.getByText("483 characters drafted")).toBeVisible();
+  await send(review);
+  await expect(activity).toHaveCount(0);
+  await expect(dialog.getByText("Preserve centre-local dates")).toBeVisible();
+});
+
+test("an interrupted rerun restores the original draft and allows retry", async ({ page }) => {
+  await mockDashboard(page);
+  await page.getByRole("button", { name: "AI review", exact: true }).first().click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByRole("button", { name: "Run AI review" }).click();
+  await dialog.getByRole("button", { name: "Add to review", exact: true }).first().click();
+  page.on("dialog", (confirm) => confirm.accept());
+  const rerun = dialog.getByRole("button", { name: "Re-run review" });
+  await page.route(
+    "**/api/ai/review",
+    (route) =>
+      route.fulfill({
+        contentType: "application/x-ndjson",
+        body: '{"stage":"reviewing"}\n',
+      }),
+    { times: 1 },
+  );
+  await rerun.click();
+  await expect(dialog.getByText(/Lost connection/)).toBeVisible();
+  await expect(dialog.getByRole("button", { name: "Submit review to GitHub" })).toBeEnabled();
+  await rerun.click();
+  await expect(dialog.getByText(/Lost connection/)).toHaveCount(0);
+  await expect(dialog.getByText("Preserve centre-local dates")).toBeVisible();
+});
+
 test("only selected findings are sent to GitHub, against the reviewed commit", async ({
   page,
 }, info) => {

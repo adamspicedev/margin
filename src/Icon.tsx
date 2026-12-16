@@ -1,4 +1,6 @@
 const paths = {
+  file: "M5 3h9l5 5v13H5z M14 3v6h5 M9 13h6 M9 17h4",
+  terminal: "M4 6l6 6-6 6 M12 18h8",
   inbox: "M4 4h16v16H4z M4 13h5l2 3h2l2-3h5",
   review:
     "M6 3v12m0-12a2 2 0 1 0 0 4 2 2 0 0 0 0-4m0 12a2 2 0 1 0 0 4 2 2 0 0 0 0-4 M18 17V9a4 4 0 0 0-4-4h-2m3-3-3 3 3 3m3 9a2 2 0 1 0 0 4 2 2 0 0 0 0-4",

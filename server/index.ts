@@ -2,6 +2,8 @@ import { serve } from "@hono/node-server";
 import { serveStatic } from "@hono/node-server/serve-static";
 import { exec } from "node:child_process";
 import { Hono } from "hono";
+import { stream } from "hono/streaming";
+import { reviewStreamType } from "../shared/reviewProgress.ts";
 import { z } from "zod";
 import { providerIds } from "../shared/providers.ts";
 import { getAiCapabilities, runAiReview } from "./ai.ts";
@@ -103,7 +105,16 @@ app.get("/api/ai/capabilities", async (c) => c.json(await getAiCapabilities()));
 app.post("/api/ai/review", async (c) => {
   const parsed = aiReviewRequestSchema.safeParse(await c.req.json().catch(() => null));
   if (!parsed.success) return c.json({ ok: false, error: "Invalid review request payload." }, 400);
-  return c.json(await runAiReview(parsed.data));
+  if (c.req.header("accept") !== reviewStreamType) return c.json(await runAiReview(parsed.data));
+
+  c.header("Content-Type", reviewStreamType);
+  c.header("Cache-Control", "no-store");
+  return stream(c, async (output) => {
+    const result = await runAiReview(parsed.data, undefined, (progress) => {
+      if (!output.aborted) void output.writeln(JSON.stringify(progress));
+    });
+    await output.writeln(JSON.stringify(result));
+  });
 });
 
 app.post("/api/review/submit", async (c) => {
