@@ -12,6 +12,7 @@ import {
   DialogContent,
   DialogTitle,
 } from "@ui-sdk/react/dialog";
+import { Button } from "@ui-sdk/react/button";
 import { useEffect, useState } from "react";
 import type {
   AiCapabilities,
@@ -34,6 +35,7 @@ import { buildReviewPayload } from "../shared/reviewPayload.ts";
 import { isSkillChoice, useStored } from "./storage.ts";
 import { plural } from "./format.ts";
 import { Icon } from "./Icon.tsx";
+import { recordProgress, ReviewActivity, type ReviewRun } from "./ReviewActivity.tsx";
 import { SkillCombobox } from "./SkillCombobox.tsx";
 import {
   bannerErrorClass,
@@ -92,7 +94,9 @@ export interface DrawerSession {
   submittedUrl: string | null;
 }
 
-export type ReviewJob = { running: boolean; provider: AiProvider; error?: string };
+export type ReviewJob =
+  | { running: true; run: ReviewRun; error?: never }
+  | { running: false; error?: string };
 interface ReviewDrawerProps {
   claimSubmission: (id: string) => Promise<boolean>;
   job?: ReviewJob;
@@ -135,10 +139,13 @@ export const ReviewDrawer = (props: ReviewDrawerProps) => {
   const rule = rules[key];
   const [copyStatus, setCopyStatus] = useState("");
   const [incremental, setIncremental] = useState(false);
-  const [provider, setProvider] = useState<AiProvider>(defaultConfig.provider);
-  const [skill, setSkill] = useState<SkillChoice>(defaultConfig.skill);
+  const [selectedProvider, setProvider] = useState<AiProvider>(defaultConfig.provider);
+  const [selectedSkill, setSkill] = useState<SkillChoice>(defaultConfig.skill);
   const [savedDefaultFeedback, setSavedDefaultFeedback] = useState(false);
-  const running = props.job?.running ?? false;
+  const run = props.job?.running ? props.job.run : null;
+  const running = Boolean(run);
+  const provider = run?.provider ?? selectedProvider;
+  const skill = run?.skill ?? selectedSkill;
   const runError = props.job?.error;
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
@@ -213,27 +220,42 @@ export const ReviewDrawer = (props: ReviewDrawerProps) => {
       !window.confirm("Replace your draft, including edited findings, with a new review?")
     )
       return;
-    props.onJob(pr, { running: true, provider });
+    const since =
+      incremental && pr.myReview?.oid && pr.myReview.oid !== pr.headOid
+        ? pr.myReview.oid
+        : undefined;
+    let run: ReviewRun = {
+      provider,
+      skill,
+      since,
+      started: performance.now(),
+      status: "Preparing review",
+      recent: [],
+    };
+    props.onJob(pr, { running: true, run });
 
     setSubmitError(null);
     setEditingId(null);
-    const res = await executeAiReview({
-      since:
-        incremental && pr.myReview?.oid && pr.myReview.oid !== pr.headOid
-          ? pr.myReview.oid
-          : undefined,
-      repo: pr.repo,
-      number: pr.number,
-      provider,
-      model: modelsFor(defaultConfig)[provider] ?? "",
-      skill,
-      reposRoot: direct ? "" : defaultConfig.reposRoot,
-    }).catch(() => ({
+    const res = await executeAiReview(
+      {
+        since,
+        repo: pr.repo,
+        number: pr.number,
+        provider,
+        model: modelsFor(defaultConfig)[provider] ?? "",
+        skill,
+        reposRoot: direct ? "" : defaultConfig.reposRoot,
+      },
+      (event) => {
+        run = recordProgress(run, event);
+        props.onJob(pr, { running: true, run });
+      },
+    ).catch(() => ({
       ok: false as const,
       error: "Lost connection to the review provider. Try again.",
     }));
     if (!res.ok) {
-      props.onJob(pr, { running: false, provider, error: res.error });
+      props.onJob(pr, { running: false, error: res.error });
       return;
     }
     onUpdateSession(pr.id, () => ({
@@ -244,7 +266,7 @@ export const ReviewDrawer = (props: ReviewDrawerProps) => {
       summaryBody: "",
       submittedUrl: null,
     }));
-    props.onJob(pr, { running: false, provider });
+    props.onJob(pr, { running: false });
   };
 
   const toggleStaged = (commentId: string) => {
@@ -374,6 +396,7 @@ export const ReviewDrawer = (props: ReviewDrawerProps) => {
 
   return (
     <Dialog
+      key={pr.id}
       defaultOpen
       dismissible={!submitting}
       onOpenChangeComplete={(open) => {
@@ -415,26 +438,29 @@ export const ReviewDrawer = (props: ReviewDrawerProps) => {
 
         <div className="border-b border-rule bg-sheet px-[22px] py-3">
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
-            <button
+            <Button
               type="button"
-              className={btnPrimaryClass}
+              className={`${btnPrimaryClass} review-trigger`}
+              pendingAnnouncement=""
               onClick={handleRunReview}
               data-agent-confirm="Sends the PR to the selected review provider"
               disabled={running || needsKey || submitting}
             >
               {running ? "Reviewing…" : review ? "Re-run review" : "Run AI review"}
-            </button>
+            </Button>
             <span className="min-w-0 break-words text-[13px] text-muted">
               {providerLabels[provider]} ·{" "}
               {skill.kind === "builtin" ? "Built-in review" : skill.name}
             </span>
           </div>
           <p className="mt-2 mb-0 text-[13px] text-muted">
-            {needsKey
-              ? `Set up your ${providerLabels[provider]} key in Settings → AI review.`
-              : direct
-                ? "Sends PR details, the diff and instructions directly to the provider. API usage is billed separately."
-                : "Choose what to post to GitHub after the review runs."}
+            {running
+              ? "You can close this drawer and return to the review from your queue."
+              : needsKey
+                ? `Set up your ${providerLabels[provider]} key in Settings → AI review.`
+                : direct
+                  ? "Sends PR details, the diff and instructions directly to the provider. API usage is billed separately."
+                  : "Choose what to post to GitHub after the review runs."}
           </p>
           <details className="mt-2 text-[13px] text-muted">
             <summary className="w-fit cursor-pointer font-medium text-blue-ink">
@@ -445,7 +471,7 @@ export const ReviewDrawer = (props: ReviewDrawerProps) => {
                 <label>
                   <input
                     type="checkbox"
-                    checked={incremental}
+                    checked={run ? Boolean(run.since) : incremental}
                     disabled={running}
                     onChange={(e) => setIncremental(e.target.checked)}
                   />{" "}
@@ -575,14 +601,7 @@ export const ReviewDrawer = (props: ReviewDrawerProps) => {
             </div>
           )}
 
-          {running && (
-            <div className="rounded-[10px] border border-dashed border-rule bg-sheet px-5 py-7">
-              <p className="m-0 mb-1.5">
-                <strong>Running {providerLabels[props.job?.provider ?? provider]}…</strong>
-              </p>
-              <p>You can close this panel and continue working while Margin reviews this PR.</p>
-            </div>
-          )}
+          {run && <ReviewActivity run={run} />}
 
           {!running && review && !submittedUrl && (
             <>

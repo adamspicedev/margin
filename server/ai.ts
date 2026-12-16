@@ -2,6 +2,7 @@ import { execFile, spawn } from "node:child_process";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
+import { createInterface } from "node:readline";
 import { promisify } from "node:util";
 import { z } from "zod";
 import type {
@@ -15,6 +16,8 @@ import type {
 } from "../shared/types.ts";
 import { isDirectProvider, providerOptions, providerIds } from "../shared/providers.ts";
 import { getReviewKey, keySource, runDirectReview, type SavedKeys } from "./directReview.ts";
+import type { OnReviewProgress } from "../shared/reviewProgress.ts";
+import { reportCliActivity, type CliProgress } from "./cliProgress.ts";
 import { resolveCommentLocation } from "./diff.ts";
 import { envWithCliPaths } from "./github.ts";
 import { fetchPrForReview, type FetchedPrForReview } from "./githubReview.ts";
@@ -478,12 +481,16 @@ export const extractLastJsonObject = (text: string): unknown => {
   throw new Error("Could not find a JSON object in CLI output.");
 };
 
-const spawnWithStdin = (args: {
-  cmd: string;
-  cliArgs: string[];
-  cwd: string;
-  stdin: string;
-}): Promise<{ code: number | null; stdout: string; stderr: string }> =>
+const unsupportedModel = /model is not supported when using Codex with a ChatGPT account/i;
+
+const spawnWithStdin = (
+  args: CliProgress & {
+    cmd: string;
+    cliArgs: string[];
+    cwd: string;
+    stdin: string;
+  },
+): Promise<{ code: number | null; result: unknown; stderr: string; modelRejected: boolean }> =>
   new Promise((resolve, reject) => {
     const child = spawn(args.cmd, args.cliArgs, {
       cwd: args.cwd,
@@ -491,7 +498,8 @@ const spawnWithStdin = (args: {
       stdio: ["pipe", "pipe", "pipe"],
     });
 
-    let stdout = "";
+    let result: unknown;
+    let modelRejected = false;
     let stderr = "";
     let timedOut = false;
 
@@ -500,11 +508,25 @@ const spawnWithStdin = (args: {
       child.kill("SIGTERM");
     }, reviewTimeoutMs);
 
-    child.stdout.on("data", (chunk: Buffer) => {
-      stdout += chunk.toString("utf8");
+    const lines = createInterface({ input: child.stdout, crlfDelay: Infinity });
+    lines.on("line", (line) => {
+      let event;
+      try {
+        event = JSON.parse(line);
+      } catch {
+        return;
+      }
+      if (args.cmd === "claude" && event?.type === "result") result = event;
+      if (
+        (event?.type === "error" || event?.type === "turn.failed") &&
+        unsupportedModel.test(line)
+      ) {
+        modelRejected = true;
+      }
+      reportCliActivity(event, args);
     });
-    child.stderr.on("data", (chunk: Buffer) => {
-      stderr += chunk.toString("utf8");
+    child.stderr.setEncoding("utf8").on("data", (chunk: string) => {
+      stderr += chunk;
     });
 
     child.on("error", (err) => {
@@ -517,7 +539,12 @@ const spawnWithStdin = (args: {
         reject(new Error(`AI review timed out after ${reviewTimeoutMs / 1000}s.`));
         return;
       }
-      resolve({ code, stdout, stderr });
+      resolve({
+        code,
+        result,
+        stderr,
+        modelRejected: modelRejected || unsupportedModel.test(stderr),
+      });
     });
 
     // A CLI can reject a model or flag before it consumes the diff.
@@ -579,16 +606,18 @@ const buildPrompt = (args: {
     .join("\n");
 };
 
-const runWithClaude = async (args: {
-  prompt: string;
-  model: string;
-  localRepoPath: string | null;
-  skillDir: string | null;
-}) => {
+const runWithClaude = async (
+  args: CliProgress & {
+    prompt: string;
+    model: string;
+    skillDir: string | null;
+  },
+) => {
   const cliArgs = [
     "-p",
     "--output-format",
-    "json",
+    "stream-json",
+    "--verbose",
     "--json-schema",
     JSON.stringify(reviewJsonSchema),
   ];
@@ -601,17 +630,19 @@ const runWithClaude = async (args: {
   }
 
   const res = await spawnWithStdin({
+    ...args,
     cmd: "claude",
     cliArgs,
     cwd: args.localRepoPath ?? os.tmpdir(),
     stdin: args.prompt,
   });
 
-  if (res.code !== 0 && !res.stdout.trim()) {
-    throw new Error(res.stderr.trim() || `claude exited with code ${res.code}`);
+  if (!res.result) {
+    if (res.code !== 0) throw new Error(res.stderr.trim() || `claude exited with code ${res.code}`);
+    throw new Error("Claude Code closed before returning a review.");
   }
 
-  const envelope = claudeEnvelopeSchema.parse(extractLastJsonObject(res.stdout));
+  const envelope = claudeEnvelopeSchema.parse(res.result);
   if (envelope.is_error) {
     throw new Error(envelope.result || "Claude Code returned an error.");
   }
@@ -624,11 +655,12 @@ const runWithClaude = async (args: {
   return reviewOutputSchema.parse(rawStructured);
 };
 
-const runWithCodex = async (args: {
-  prompt: string;
-  model: string;
-  localRepoPath: string | null;
-}) => {
+const runWithCodex = async (
+  args: CliProgress & {
+    prompt: string;
+    model: string;
+  },
+) => {
   const tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), "margin-codex-"));
   const schemaPath = path.join(tmpDir, "schema.json");
   const outPath = path.join(tmpDir, "out.json");
@@ -638,6 +670,7 @@ const runWithCodex = async (args: {
 
     const cliArgs = [
       "exec",
+      "--json",
       "--sandbox",
       "read-only",
       "--output-schema",
@@ -652,6 +685,7 @@ const runWithCodex = async (args: {
 
     const execute = (commandArgs: string[]) =>
       spawnWithStdin({
+        ...args,
         cmd: "codex",
         cliArgs: commandArgs,
         cwd: args.localRepoPath ?? os.tmpdir(),
@@ -659,16 +693,13 @@ const runWithCodex = async (args: {
       });
 
     let res = await execute(cliArgs);
-    const unsupportedModel = /model is not supported when using Codex with a ChatGPT account/i;
-    if (res.code !== 0 && unsupportedModel.test(res.stderr) && !args.model.trim()) {
+    if (res.code !== 0 && res.modelRejected && !args.model.trim()) {
       // Keep the CLI login but retry without an incompatible model inherited from config.toml.
+      args.onProgress?.({ stage: "retrying" });
       res = await execute(["exec", "--ignore-user-config", ...cliArgs.slice(1)]);
     }
     if (res.code !== 0) {
-      if (
-        unsupportedModel.test(res.stderr) ||
-        res.stderr.includes("unexpected argument '--ignore-user-config'")
-      ) {
+      if (res.modelRejected || res.stderr.includes("unexpected argument '--ignore-user-config'")) {
         throw new Error(
           "Codex cannot use this model with your ChatGPT login. Choose a supported model in Settings → AI review or select OpenAI API with an API key.",
         );
@@ -687,6 +718,7 @@ const runWithCodex = async (args: {
 export const runAiReview = async (
   req: AiReviewRequest,
   saved?: SavedKeys,
+  onProgress?: OnReviewProgress,
 ): Promise<AiReviewResult> => {
   const startedAt = Date.now();
   try {
@@ -694,6 +726,7 @@ export const runAiReview = async (
     const direct = isDirectProvider(req.provider)
       ? { provider: req.provider, key: await getReviewKey(req.provider, saved) }
       : null;
+    onProgress?.({ stage: "fetching" });
     const [pr, localRepoPath, skillText] = await Promise.all([
       fetchPrForReview({ repo: req.repo, number: req.number, since: req.since }),
       direct ? null : findLocalRepo(req.reposRoot, req.repo),
@@ -704,10 +737,19 @@ export const runAiReview = async (
     const skillDir = !direct && req.skill.kind === "file" ? path.dirname(req.skill.path) : null;
     const prompt = buildPrompt({ pr, localRepoPath, skillText, skillName, skillDir });
 
+    onProgress?.({
+      stage: "context",
+      changedFiles: pr.changedFiles,
+      additions: pr.additions,
+      deletions: pr.deletions,
+      local: Boolean(localRepoPath),
+    });
+    const cli = { prompt, model: req.model, localRepoPath, files: pr.patchesByPath, onProgress };
     const parsed = direct
       ? reviewOutputSchema.parse(
           await runDirectReview({
             ...direct,
+            onProgress,
             prompt,
             model: req.model,
             schema: reviewJsonSchema,
@@ -715,9 +757,10 @@ export const runAiReview = async (
           }),
         )
       : req.provider === "claude"
-        ? await runWithClaude({ prompt, model: req.model, localRepoPath, skillDir })
-        : await runWithCodex({ prompt, model: req.model, localRepoPath });
+        ? await runWithClaude({ ...cli, skillDir })
+        : await runWithCodex(cli);
 
+    onProgress?.({ stage: "checking" });
     const comments: AiReviewComment[] = parsed.comments.map((c, idx) => {
       const patch = pr.patchesByPath.get(c.path);
       const lines = pr.included.get(c.path)?.annotated.split("\n") ?? [];

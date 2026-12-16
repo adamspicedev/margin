@@ -1,4 +1,5 @@
 import { contextBridge, ipcRenderer } from "electron";
+import type { ReviewProgress } from "../shared/reviewProgress.ts";
 import type {
   DashboardResult,
   DesktopBridge,
@@ -7,7 +8,6 @@ import type {
 } from "../shared/desktop.ts";
 import type {
   AiCapabilities,
-  AiReviewRequest,
   AiReviewResult,
   AuthStatus,
   SubmitReviewRequest,
@@ -34,8 +34,29 @@ const bridge: DesktopBridge = {
   resetAuthCache: () => ipcRenderer.invoke("auth:reset") as Promise<void>,
   getAiCapabilities: () => ipcRenderer.invoke("ai:capabilities") as Promise<AiCapabilities>,
   setReviewKey: (provider, key) => ipcRenderer.invoke("ai:set-key", provider, key),
-  runAiReview: (req: AiReviewRequest) =>
-    ipcRenderer.invoke("ai:review", req) as Promise<AiReviewResult>,
+  runAiReview: (req, onProgress) =>
+    new Promise<AiReviewResult>((resolve, reject) => {
+      const id = crypto.randomUUID();
+      const channel = `ai:progress:${id}`;
+      const listener = (
+        _event: Electron.IpcRendererEvent,
+        message: ReviewProgress | AiReviewResult,
+      ) => {
+        if ("ok" in message) {
+          ipcRenderer.removeListener(channel, listener);
+          resolve(message);
+        } else {
+          onProgress(message);
+        }
+      };
+      ipcRenderer.on(channel, listener);
+      try {
+        ipcRenderer.send("ai:review", req, id);
+      } catch (error) {
+        ipcRenderer.removeListener(channel, listener);
+        reject(error);
+      }
+    }),
   submitReview: (req: SubmitReviewRequest) =>
     ipcRenderer.invoke("review:submit", req) as Promise<SubmitReviewResult>,
   pickFile: (args) => ipcRenderer.invoke("dialog:pick-file", args) as Promise<string | null>,

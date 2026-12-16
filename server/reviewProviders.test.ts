@@ -186,15 +186,28 @@ if [ "$2" != "--ignore-user-config" ]; then
   echo "ERROR: The 'gpt-6.3-astra' model is not supported when using Codex with a ChatGPT account." >&2
   exit 1
 fi
+[ "$3" = "--json" ] || exit 3
+echo '{"type":"turn.started"}'
+echo '{"type":"item.started","item":{"type":"command_execution","command":"rg secret file.ts"}}'
+echo '{"type":"item.completed","item":{"type":"agent_message","text":"private"}}'
 while [ "$1" != "-o" ] && [ "$#" -gt 0 ]; do shift; done
 echo '${result}' > "$2"
 `,
       { mode: 0o700 },
     );
-    expect(await runAiReview({ ...request, provider: "codex" })).toMatchObject({
-      ok: true,
-      review: { provider: "codex" },
-    });
+    const progress = vi.fn();
+    expect(await runAiReview({ ...request, provider: "codex" }, undefined, progress)).toMatchObject(
+      {
+        ok: true,
+        review: { provider: "codex" },
+      },
+    );
+    expect(progress.mock.calls.flat().slice(2)).toEqual([
+      { stage: "retrying" },
+      { stage: "reviewing" },
+      { stage: "tool", action: "search", file: "file.ts" },
+      { stage: "checking" },
+    ]);
     expect(await runAiReview({ ...request, provider: "codex", model: "explicit" })).toMatchObject({
       ok: false,
       error: expect.stringContaining("Settings"),
@@ -202,4 +215,102 @@ echo '${result}' > "$2"
   } finally {
     await fs.rm(root, { recursive: true, force: true });
   }
+});
+
+const eventStream = (...events: object[]) => {
+  const bytes = new TextEncoder().encode(
+    events.map((event) => `data: ${JSON.stringify(event)}\r\n\r\n`).join(""),
+  );
+  const stream = new ReadableStream({
+    start(controller) {
+      for (let i = 0; i < bytes.length; i += 7) controller.enqueue(bytes.slice(i, i + 7));
+      controller.close();
+    },
+  });
+  return new Response(stream, { headers: { "Content-Type": "text/event-stream; charset=utf-8" } });
+};
+
+describe("live review progress", () => {
+  it.each(["anthropic", "openai"] as const)(
+    "streams safe %s updates and validates the final message",
+    async (provider) => {
+      vi.stubEnv(provider === "openai" ? "OPENAI_API_KEY" : "ANTHROPIC_API_KEY", "private-key");
+      const text = result.replace("A finding", "A finding ✓");
+      const events =
+        provider === "openai"
+          ? [
+              { type: "response.created" },
+              { type: "response.output_text.delta", delta: text },
+              {
+                type: "response.completed",
+                response: {
+                  status: "completed",
+                  output: [{ type: "message", content: [{ type: "output_text", text }] }],
+                },
+              },
+            ]
+          : [
+              { type: "message_start" },
+              {
+                type: "content_block_delta",
+                delta: { type: "thinking_delta", thinking: "private" },
+              },
+              { type: "content_block_delta", delta: { type: "text_delta", text } },
+              { type: "message_delta", delta: { stop_reason: "end_turn" } },
+              { type: "message_stop" },
+            ];
+      const fetcher = mockNetwork(eventStream(...events));
+      const progress = vi.fn();
+      expect(await runAiReview({ ...request, provider }, undefined, progress)).toMatchObject({
+        ok: true,
+        review: { summary: "A finding ✓" },
+      });
+      expect(JSON.parse(fetcher.mock.calls[2]![1].body as string).stream).toBe(true);
+      expect(progress.mock.calls.flat()).toEqual([
+        { stage: "fetching" },
+        { stage: "context", changedFiles: 1, additions: 1, deletions: 1, local: false },
+        { stage: "reviewing" },
+        { stage: "writing", characters: text.length },
+        { stage: "checking" },
+      ]);
+
+      mockNetwork(eventStream(...events.slice(0, -1)));
+      expect(await runAiReview({ ...request, provider }, undefined, progress)).toMatchObject({
+        ok: false,
+      });
+    },
+  );
+
+  it("keeps Claude tool inputs private and picks the result even with trailing events", async () => {
+    const root = await fs.mkdtemp(path.join(os.tmpdir(), "margin-claude-"));
+    try {
+      mockNetwork(Response.json({}));
+      vi.stubEnv("PATH", root);
+      await fs.writeFile(
+        path.join(root, "claude"),
+        `#!/bin/sh
+/bin/cat >/dev/null
+[ "$3" = "stream-json" ] && [ "$4" = "--verbose" ] || exit 1
+echo 'warning'
+echo '{"type":"system","subtype":"init"}'
+echo '{"type":"assistant","message":{"content":[{"type":"text","text":"private"},{"type":"tool_use","name":"Read","input":{"file_path":"file.ts"}},{"type":"tool_use","name":"Grep","input":{"path":"/private/local","pattern":"secret"}}]}}'
+echo '{"type":"result","structured_output":${result}}'
+echo '{"type":"system","subtype":"notification"}'
+`,
+        { mode: 0o700 },
+      );
+      const progress = vi.fn();
+      expect(
+        await runAiReview({ ...request, provider: "claude" }, undefined, progress),
+      ).toMatchObject({ ok: true, review: { summary: "A finding" } });
+      expect(progress.mock.calls.flat().slice(2)).toEqual([
+        { stage: "reviewing" },
+        { stage: "tool", action: "read", file: "file.ts" },
+        { stage: "tool", action: "search" },
+        { stage: "checking" },
+      ]);
+    } finally {
+      await fs.rm(root, { recursive: true, force: true });
+    }
+  });
 });
